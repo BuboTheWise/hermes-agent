@@ -281,8 +281,6 @@ feishu_in_use = platform_in_use(
     cred_sets=((("", "FEISHU_APP_ID"), ("", "FEISHU_APP_SECRET")), (("app_id",),)),
     toolsets=("feishu_doc", "feishu_drive", "hermes-feishu"))
 
-# Core put the feishu_* tools in ``hermes-feishu`` only (and ``hermes-gateway``, which included it).
-_FEISHU_OFF_PLATFORMS = _core_platforms_except("feishu", "homeassistant", "yuanbao")
 
 def _feishu_notice(home: Path, *, process_env: bool = False) -> str:
     """An official plugin like the other official rows: no placement sentence, only what changed for *home*."""
@@ -851,7 +849,7 @@ LEFT_CORE: tuple[LeftCoreFeature, ...] = (
                    "feishu_drive_* tool names are unchanged"),
         secret_env=("FEISHU_APP_SECRET", "FEISHU_ENCRYPT_KEY", "FEISHU_VERIFICATION_TOKEN"),
         private_env=FEISHU_PRIVATE_ENV,
-        toolsets=("feishu_doc", "feishu_drive"), off_platforms=_FEISHU_OFF_PLATFORMS,
+        toolsets=("feishu_doc", "feishu_drive"), own_platform_only=True,
         legacy_toolsets=("hermes-feishu", "hermes-gateway"), native_on_own_platform=True,
         platform="feishu", enable_env=("FEISHU_APP_ID", "FEISHU_APP_SECRET"), notice=_feishu_notice,
     ),
