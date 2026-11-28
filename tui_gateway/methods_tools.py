@@ -804,7 +804,9 @@ def _cmd_loop(rid, params, session, name, arg):
     sid_key, loops, err = _session_key_or_err(rid, session, "hermes_cli.loops", "loops")
     if err:
         return err
-    result = loops.dispatch_loop_command(loops.LoopManager(session_id=sid_key), arg)
+    from hermes_cli.heartbeat import HeartbeatManager  # a heartbeat saved before /heartbeat folded into /loop
+    result = loops.dispatch_loop_command(loops.LoopManager(session_id=sid_key), arg,
+                                         legacy=HeartbeatManager(session_id=sid_key))
     output = result.get("output") or ""
     if result.get("created"):
         with contextlib.suppress(Exception):

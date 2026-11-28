@@ -499,9 +499,13 @@ class GatewayGoalsMixin:
         session_key = None
         with suppress(Exception):
             session_key = self._session_key_for_source(source)
-        if session_key and session_key in self._running_agents:
-            return  # busy — stays due, next scan retries
-        if goal_blocks_loop_tick(sid):
+        # A heartbeat-form loop under a session authority commits behind the busy turn in the durable
+        # FIFO, as /heartbeat's admission did; anything else waits for idle (stays due, next scan retries).
+        queue_behind = bool(state.is_heartbeat and getattr(self, "session_authority", None) is not None)
+        busy = bool(session_key and session_key in self._running_agents)
+        if busy and not queue_behind:
+            return
+        if not state.is_heartbeat and goal_blocks_loop_tick(sid):
             return
 
         mgr = LoopManager(session_id=sid)
@@ -533,7 +537,14 @@ class GatewayGoalsMixin:
             from gateway.session_automation import admit_route_wake
             # Under a session authority the tick commits to the FIFO (never a classic turn beside an
             # admitted one); a slash-command loop is a command and keeps the command path.
-            if wakeup.lstrip().startswith("/") or not await admit_route_wake(self, adapter, source, wakeup, "loop-tick"):
+            slash = wakeup.lstrip().startswith("/")
+            if slash and busy:
+                mgr.abandon_tick()  # a command never queues behind a running turn
+                return
+            if slash or not await admit_route_wake(self, adapter, source, wakeup, "loop-tick"):
+                if busy:
+                    mgr.abandon_tick()  # nothing to queue behind: wait for idle like a /loop
+                    return
                 await adapter.handle_message(self._synthetic_prompt_event(source, wakeup, internal=True))
             # Slash-command loops dispatch through the command path and never hit the post-turn
             # completion hook — complete the tick immediately (caps + scheduling).
@@ -579,9 +590,14 @@ class GatewayGoalsMixin:
             active_loops = await self._run_in_executor_with_context(list_active_loops)
             now = time.time()
             for sid, state in active_loops:
+                cadence[0] = min(cadence[0], heartbeat_poll if state.is_heartbeat else interval)
                 await self._loop_wakeup_fire_one(sid, state, now, warned_no_route, profile_name)
 
+        from hermes_cli.heartbeat import POLL_SECONDS as heartbeat_poll
+        cadence = [interval]  # a heartbeat-form loop keeps /heartbeat's 5 s poll
+
         while self._running:
+            cadence[0] = interval
             try:
                 # Multiplex resolution walks the filesystem off-loop; a stalled walk on the loop
                 # trips the loop-liveness watchdog (exit 75).
@@ -595,4 +611,4 @@ class GatewayGoalsMixin:
                         await _scan_one_store(profile_name)
             except Exception as exc:
                 logger.debug("loop wakeup watcher error: %s", exc)
-            await asyncio.sleep(interval)
+            await asyncio.sleep(cadence[0])

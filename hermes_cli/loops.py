@@ -39,6 +39,15 @@ _LOOP_COMPLETE_RE = re.compile(
 _INTERVAL_TOKEN_RE = re.compile(
     r"^(?=\d)(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$", re.IGNORECASE
 )
+# /heartbeat's single-unit spellings (1.5h, 90sec, 10min, 2hours, 1d), so its forms parse here too.
+_UNIT_TOKEN_RE = re.compile(
+    r"^(\d+(?:\.\d+)?)(s|sec|secs|seconds?|m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$", re.IGNORECASE
+)
+_UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+# A loop set through /heartbeat: first fire after one interval, no tick budget, heartbeat's
+# wakeup text, no LOOP_COMPLETE self-stop, resume waits a full interval.
+HEARTBEAT_FLAVOR = "heartbeat"
 
 
 WAKEUP_PROMPT_TEMPLATE = (
@@ -74,10 +83,13 @@ def parse_interval_token(token: str) -> Optional[int]:
     A bare number is NOT an interval (it collides with prompt text like ``/loop 3 things``).
     """
     m = _INTERVAL_TOKEN_RE.match(token.strip()) if token else None
-    if not m:
+    if m:
+        h, mnt, s = (int(g) if g else 0 for g in m.groups())
+        total = h * 3600 + mnt * 60 + s
+    elif token and (unit := _UNIT_TOKEN_RE.match(token.strip())):
+        total = int(float(unit.group(1)) * _UNIT_SECONDS[unit.group(2)[0].lower()])
+    else:
         return None
-    h, mnt, s = (int(g) if g else 0 for g in m.groups())
-    total = h * 3600 + mnt * 60 + s
     return total if total > 0 else None
 
 
@@ -197,6 +209,11 @@ class LoopState:
     # Gateway routing (platform / chat_id / chat_type / thread_id) captured at creation so the
     # idle watcher can inject ticks into the right chat. Empty for CLI/TUI (own schedulers).
     route: dict[str, str] = field(default_factory=dict)
+    flavor: str = "loop"              # loop | heartbeat (set through /heartbeat)
+
+    @property
+    def is_heartbeat(self) -> bool:
+        return self.flavor == HEARTBEAT_FLAVOR
 
     def to_json(self) -> str:
         return json.dumps(asdict(self), ensure_ascii=False)
@@ -427,15 +444,16 @@ class LoopManager:
         if s.until:
             caps.append(f"until: {s.until}")
         meta = f"{s.cadence_label()}, {', '.join(caps)}"
+        icon, noun = ("♥", "Heartbeat") if s.is_heartbeat else ("↻", "Loop")
         if s.status == "active":
             remaining = s.remaining_label()
             tail = ", wakeup running" if s.awaiting_response else (f", {remaining}" if remaining else "")
-            return f"↻ Loop (active, {meta}{tail}): {s.prompt}"
+            return f"{icon} {noun} (active, {meta}{tail}): {s.prompt}"
         if s.status == "paused":
-            return f"⏸ Loop (paused, {meta}{_dash(s.paused_reason)}): {s.prompt}"
+            return f"⏸ {noun} (paused, {meta}{_dash(s.paused_reason)}): {s.prompt}"
         if s.status == "done":
-            return f"✓ Loop finished ({fired}{_dash(s.last_stop_reason)}): {s.prompt}"
-        return f"Loop ({s.status}, {meta}): {s.prompt}"
+            return f"✓ {noun} finished ({fired}{_dash(s.last_stop_reason)}): {s.prompt}"
+        return f"{noun} ({s.status}, {meta}): {s.prompt}"
 
     def set(
         self,
@@ -445,11 +463,16 @@ class LoopManager:
         times: int = 0,
         until: str = "",
         route: Optional[dict[str, str]] = None,
+        flavor: str = "loop",
     ) -> LoopState:
-        """Start a new loop (replaces any existing one for the session)."""
+        """Start a new loop (replaces any existing one for the session). ``flavor="heartbeat"`` is the
+        /heartbeat form: a fixed interval, first wakeup one interval from now, no tick budget."""
         prompt = (prompt or "").strip()
         if not prompt:
             raise ValueError("loop prompt is empty")
+        heartbeat = flavor == HEARTBEAT_FLAVOR
+        if heartbeat and interval_seconds is None:
+            raise ValueError("a heartbeat needs an interval")
 
         now = time.time()
         self_paced = interval_seconds is None
@@ -461,10 +484,11 @@ class LoopManager:
             current_delay=float(self_paced_floor_seconds()) if self_paced else interval,
             times=max(0, int(times or 0)),
             until=(until or "").strip(),
-            max_ticks=max_ticks_default(),
+            max_ticks=0 if heartbeat else max_ticks_default(),
             created_at=now,
-            next_due_at=now,
+            next_due_at=now + interval if heartbeat else now,
             route=dict(route or {}),
+            flavor=HEARTBEAT_FLAVOR if heartbeat else "loop",
         )
         self._state = state
         return self._save()
@@ -483,7 +507,8 @@ class LoopManager:
         s.status, s.paused_reason, s.awaiting_response = "active", None, False
         # Re-arm relative to now so a long pause doesn't fire instantly N times.
         delay = s.current_delay or s.interval_seconds or self_paced_floor_seconds()
-        s.next_due_at = time.time() + min(delay, 5.0)
+        # A heartbeat re-anchors a full interval, so resuming never fires a stale tick.
+        s.next_due_at = time.time() + (delay if s.is_heartbeat else min(delay, 5.0))
         return self._save()
 
     def clear(self) -> bool:
@@ -522,6 +547,9 @@ class LoopManager:
 
         if s.prompt.lstrip().startswith("/"):
             return s.prompt.strip()
+        if s.is_heartbeat:
+            from hermes_cli.heartbeat import HEARTBEAT_PROMPT_TEMPLATE, format_interval as heartbeat_interval
+            return HEARTBEAT_PROMPT_TEMPLATE.format(interval=heartbeat_interval(s.interval_seconds), prompt=s.prompt)
         cadence = f", {s.cadence_label()}" if s.mode == "interval" else ", self-paced"
         template = WAKEUP_PROMPT_WITH_UNTIL_TEMPLATE if s.until else WAKEUP_PROMPT_TEMPLATE
         return template.format(tick=s.ticks_fired, cadence=cadence, prompt=s.prompt, until=s.until)
@@ -559,8 +587,8 @@ class LoopManager:
         now = time.time()
         ticks = _ticks_label(s.ticks_fired)
 
-        # 1. Agent self-stop marker.
-        if response_signals_complete(last_response):
+        # 1. Agent self-stop marker (a heartbeat's wakeup text never teaches it).
+        if not s.is_heartbeat and response_signals_complete(last_response):
             return self._stop("done", "agent signaled the task is complete",
                               f"✓ Loop finished after {ticks} — task complete.")
 
@@ -605,7 +633,8 @@ class LoopManager:
             s.last_response_digest = digest
         else:
             s.current_delay = s.interval_seconds
-        s.next_due_at = now + s.current_delay
+        # A heartbeat anchors on its fire time (main's heartbeat cadence); a loop on the turn end.
+        s.next_due_at = (s.last_fired_at if s.is_heartbeat else now) + s.current_delay
         self._save()
         return {"status": "active", "stopped": False, "reason": "loop continues", "message": ""}
 
@@ -632,7 +661,8 @@ LOOP_HELP = (
     "  /loop keep fixing tests until green   — self-paced (backs off while output is unchanged)\n"
     "  /loop 2m poll CI --times 30           — stop after 30 runs\n"
     "  /loop 5m watch the queue --until queue is empty\n"
-    "Controls: /loop status · /loop pause · /loop resume · /loop stop\n"
+    "  /loop every 1.5h summarize the inbox  — 1.5h / 90min / 1d spellings work too\n"
+    "Controls: /loop status · /loop pause · /loop resume · /loop stop (or off)\n"
     "The loop also stops itself when the agent replies with "
     f"{LOOP_COMPLETE_MARKER}."
 )
@@ -653,9 +683,31 @@ _CONTROL_COMMANDS = {
     **dict.fromkeys(("", "status"), lambda mgr: mgr.status_line()),
     "pause": _pause_output,
     "resume": _resume_output,
-    **dict.fromkeys(("stop", "clear", "cancel"), lambda mgr: "✓ Loop stopped." if mgr.clear() else "No active loop."),
+    **dict.fromkeys(("stop", "clear", "cancel", "off"),
+                    lambda mgr: "✓ Loop stopped." if mgr.clear() else "No active loop."),
     **dict.fromkeys(("help", "--help", "-h"), lambda mgr: LOOP_HELP),
 }
+
+# A heartbeat saved before /heartbeat folded into /loop lives in its own ``heartbeat:<sid>`` row and keeps
+# firing through the heartbeat drivers; /loop's controls reach it when the session has no loop.
+_LEGACY_CONTROLS = {
+    "pause": lambda hb: f"⏸ Heartbeat paused: {hb.pause().prompt}\nUse /loop resume to continue.",
+    "resume": lambda hb: f"▶ Heartbeat resumed (every {format_interval(hb.resume().interval_seconds)}): {hb.state.prompt}",
+    **dict.fromkeys(("stop", "clear", "cancel", "off"), lambda hb: "✓ Heartbeat stopped." if hb.clear() else "No active loop."),
+}
+
+
+def _legacy_control(mgr: LoopManager, legacy: Any, word: str) -> Optional[dict[str, Any]]:
+    """``/loop <word>`` applied to the saved legacy heartbeat, or None when the loop row answers it."""
+    if legacy is None or not legacy.has_heartbeat():
+        return None
+    if word in {"", "status"}:
+        lines = [mgr.status_line()] if mgr.has_loop() else []
+        return {"output": "\n".join([*lines, legacy.status_line()]), "created": False}
+    handler = _LEGACY_CONTROLS.get(word)
+    if handler is None or mgr.has_loop() or (word == "resume" and mgr.state is not None):
+        return None
+    return {"output": handler(legacy), "created": False, "legacy": word}
 
 
 def dispatch_loop_command(
@@ -663,16 +715,19 @@ def dispatch_loop_command(
     args: str,
     *,
     route: Optional[dict[str, str]] = None,
+    legacy: Any = None,
 ) -> dict[str, Any]:
     """Surface-agnostic handler for ``/loop <args>`` → ``{"output": str, "created": bool}``.
 
     ``output`` is printed/sent verbatim by each surface. ``route`` is stored on new loops so the
-    gateway's idle watcher can inject wakeups into the right chat; CLI/TUI pass None.
+    gateway's idle watcher can inject wakeups into the right chat; CLI/TUI pass None. ``legacy`` is the
+    session's ``HeartbeatManager``: a control word that acted on its saved heartbeat adds
+    ``"legacy": <word>`` so the surface can (re)start or drop its heartbeat driver.
     """
     arg = (args or "").strip()
     control = _CONTROL_COMMANDS.get(arg.lower())
     if control is not None:
-        return {"output": control(mgr), "created": False}
+        return _legacy_control(mgr, legacy, arg.lower()) or {"output": control(mgr), "created": False}
 
     parsed = parse_loop_args(arg)
     if parsed["error"]:
@@ -719,6 +774,7 @@ def dispatch_loop_command(
 __all__ = [
     "DEFAULT_MAX_TICKS",
     "DEFAULT_MIN_INTERVAL_SECONDS",
+    "HEARTBEAT_FLAVOR",
     "LOOP_COMPLETE_MARKER",
     "WAKEUP_PROMPT_TEMPLATE",
     "WAKEUP_PROMPT_WITH_UNTIL_TEMPLATE",

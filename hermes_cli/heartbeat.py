@@ -257,6 +257,32 @@ class HeartbeatManager:
         return True
 
 
+def heartbeat_target(loop_mgr: Any, legacy: Any) -> Any:
+    """The manager ``/heartbeat status|pause|resume|clear`` acts on: a heartbeat saved before the fold into
+    /loop (its own ``heartbeat:<sid>`` row), else the session's loop when /heartbeat set it, else None.
+    A regular /loop is never touched by /heartbeat controls."""
+    if legacy is not None and legacy.has_heartbeat():
+        return legacy
+    state = getattr(loop_mgr, "state", None) if loop_mgr is not None else None
+    if state is not None and state.is_heartbeat and state.status in {"active", "paused"}:
+        return loop_mgr
+    return None
+
+
+def set_heartbeat_loop(loop_mgr: Any, legacy: Any, prompt: str, interval_seconds: int, *,
+                       route: Optional[dict] = None) -> tuple[Any, bool]:
+    """``/heartbeat every <interval> <prompt>``: the session's one recurring prompt, written as a heartbeat-
+    flavoured /loop (so ``/loop status|pause|resume|stop`` drive it). Replaces the session's loop and any
+    saved legacy heartbeat. Returns ``(state, replaced_a_regular_loop)``."""
+    from hermes_cli.loops import HEARTBEAT_FLAVOR
+    current = getattr(loop_mgr, "state", None)
+    replaced = bool(loop_mgr.has_loop() and current is not None and not current.is_heartbeat)
+    state = loop_mgr.set(prompt, interval_seconds=int(interval_seconds), route=route, flavor=HEARTBEAT_FLAVOR)
+    if legacy is not None and legacy.has_heartbeat():
+        legacy.clear()
+    return state, replaced
+
+
 def migrate_heartbeat_to_session(old_session_id: str, new_session_id: str) -> bool:
     """Carry a heartbeat across a compression session rotation (copy to child, archive parent, never raise).
 
@@ -284,8 +310,10 @@ __all__ = [
     "HeartbeatManager",
     "HeartbeatState",
     "format_interval",
+    "heartbeat_target",
     "load_heartbeat",
     "migrate_heartbeat_to_session",
     "parse_interval",
     "save_heartbeat",
+    "set_heartbeat_loop",
 ]
