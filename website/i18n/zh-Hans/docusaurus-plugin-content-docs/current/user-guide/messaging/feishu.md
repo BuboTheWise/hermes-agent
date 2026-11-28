@@ -138,7 +138,7 @@ hermes gateway
 
 ## Home Chat
 
-在飞书/Lark 聊天中使用 `/set-home` 将其标记为 cron job 结果和跨平台通知的 home channel。
+在飞书/Lark 聊天中使用 `/sethome` 将其标记为 cron job 结果和跨平台通知的 home channel。
 
 也可以预先配置：
 
