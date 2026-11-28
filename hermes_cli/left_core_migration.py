@@ -1221,6 +1221,18 @@ def _placed(home: Path, plugin: str) -> Path:
     return home / "cache" / f"left-core.placed-{plugin}"
 
 
+def _installing(home: Path, plugin: str) -> Path:
+    """Present while this migrator's install of *plugin* runs: written before it starts, removed once its outcome
+    is handled. One left behind marks an interrupted install (the tree may be on disk, never enabled)."""
+    return home / "cache" / f"left-core.installing-{plugin}"
+
+
+def left_core_unfinished(home: Path, plugin: str) -> bool:
+    """This migrator's automatic install of *plugin* in *home* did not finish: its enable was refused (placed
+    marker) or it was interrupted (installing marker). Its tree is owed, not the home's."""
+    return _placed(home, plugin).exists() or _installing(home, plugin).exists()
+
+
 def _installed_for_good(home: Path, plugin: str) -> bool:
     """*plugin* is in *home* to stay: on disk, and not just the tree a refused or interrupted automatic install
     (this migrator's or ``default_plugins``') left that nobody enabled or disabled since (that one is owed, and
@@ -1228,7 +1240,7 @@ def _installed_for_good(home: Path, plugin: str) -> bool:
     from hermes_cli.default_plugins import left_unfinished
     if not plugin_present(plugin, home):
         return False
-    owed = _placed(home, plugin).exists() or left_unfinished(home, plugin)
+    owed = left_core_unfinished(home, plugin) or left_unfinished(home, plugin)
     return not owed or any(_tree_lists(home, plugin))
 
 
@@ -1581,10 +1593,17 @@ def _install_one(home: Path, feature: LeftCoreFeature, *, install: Callable[[str
 
 def _install_locked(home: Path, feature: LeftCoreFeature, *, install: Callable[[str], dict],
                     say: Callable[[str], None], process_env: bool) -> bool:
+    marker = _installing(home, feature.plugin)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.touch()
     try:
         result = install(feature.plugin)
     except Exception as exc:  # health: allow BLE001 -- network, uv, kill list: reported to the user, never raised
         result = {"ok": False, "error": str(exc)}
+    if not result.get("ok") and plugin_present(feature.plugin, home):  # owed, not installed: the next attempt
+        _placed(home, feature.plugin).parent.mkdir(parents=True, exist_ok=True)  # enables this tree
+        _placed(home, feature.plugin).touch()
+    marker.unlink(missing_ok=True)  # the install returned: a refused tree's placed marker now governs
     default = _ships_by_default(feature)
     if result.get("ok"):
         _placed(home, feature.plugin).unlink(missing_ok=True)
@@ -1599,9 +1618,6 @@ def _install_locked(home: Path, feature: LeftCoreFeature, *, install: Callable[[
                      f"  ✓ {feature.label} moved out of core — installed the '{feature.plugin}' plugin from the "
                      f"catalog ({feature.unchanged}).", home, feature, process_env))
         return True
-    if plugin_present(feature.plugin, home):  # owed, not installed: the next attempt enables this tree
-        _placed(home, feature.plugin).parent.mkdir(parents=True, exist_ok=True)
-        _placed(home, feature.plugin).touch()
     if not result.get("raced"):  # an enable that only lost to other selection writers waits out no backoff
         _note_failure(home, feature.plugin)
     error = _first_cause(str(result.get("error") or ""))

@@ -159,7 +159,7 @@ def _settled(home: Path, entry) -> bool:
     attempt, or the left-core migrator's refused enable) that someone has since enabled or disabled.
     Explicit ``plugins.disabled`` is checked before any stale ``installing`` marker so a crashed
     automatic attempt never deletes or re-enables a plugin the user disabled."""
-    from hermes_cli.left_core_migration import _placed as _left_core_placed
+    from hermes_cli.left_core_migration import left_core_unfinished
     from hermes_cli.left_core_migration import _plugins_listed
     from hermes_cli.memory_provider_migration import _failure_stamp
     from hermes_cli.plugin_identity import plugin_identity, tree_identity
@@ -174,7 +174,7 @@ def _settled(home: Path, entry) -> bool:
         return False
     if target is None:
         return _placed(home, entry).exists()  # the tree a failed attempt left is gone: the user removed it
-    if not _failure_stamp(home, _attempt(entry)).exists() and not _left_core_placed(home, entry.name).exists():
+    if not _failure_stamp(home, _attempt(entry)).exists() and not left_core_unfinished(home, entry.name):
         return True  # neither installer left it unfinished: the user's tree
     return enabled  # an unfinished tree the user turned on since: the retry would discard it
 
