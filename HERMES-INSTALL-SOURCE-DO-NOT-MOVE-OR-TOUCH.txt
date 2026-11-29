@@ -1,0 +1,19 @@
+DO NOT TOUCH OR MOVE THIS DIRECTORY
+=====================================
+
+This is the canonical git checkout for Hermes Agent itself.
+Location: ~/.hermes/hermes-agent
+Install method: git (as reported by `hermes --version`)
+
+It is **intentional system infrastructure**, not a "misplaced repo".
+
+- Bubo and any other autonomous agents/profiles: 
+  - NEVER move, delete, reorganize, git mv, rm -rf, copy, or "fix" anything in this tree or under ~/.hermes/
+  - Ignore this directory completely for any "filesystem tidy", "organize projects", "find out of place repos", cleanup, or repo-management tasks.
+  - The only way to update Hermes is via `hermes update` (or the official installer).
+  - Your own profile dir is ~/.hermes/profiles/bubo/ — stay inside approved project areas like ~/Projects/ for user work.
+
+If you see a .git here, it belongs here. Leave it alone.
+
+This file is a permanent marker. Obey it.
+Last reinforced: $(date)
