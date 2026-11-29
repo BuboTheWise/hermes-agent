@@ -136,11 +136,53 @@ def _any_managed(root: Path) -> bool:
     return any(_is_bot_managed(d) for _n, d in _roster(root))
 
 
+def _relay_roster_active(root: Path) -> bool:
+    """True when the relay roster carries at least one connected agent — a bot that is
+    genuinely reachable bot-to-bot even if no profile.yaml marker was written (#157780)."""
+    try:
+        from tools.bot_relay import read_remote_roster
+
+        return len(read_remote_roster(root)) > 0
+    except Exception:  # pragma: no cover — never break a turn
+        return False
+
+
+def _bot_chat_session_exists(root: Path) -> bool:
+    """True when any profile already holds a canonical 'Bot Chat' session — proof the bot is
+    set up for agent-to-agent messaging even though no local marker landed (#157780).
+    Cheap for marker-less installs only: it is reached after the two cheaper checks."""
+    import sqlite3
+
+    for _name, d in _roster(root):
+        db = d / "state.db"
+        if not db.is_file():
+            continue
+        try:
+            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+            try:
+                if con.execute(
+                    "SELECT 1 FROM sessions WHERE title = ? LIMIT 1", (BOT_CHAT_TITLE,)
+                ).fetchone():
+                    return True
+            finally:
+                con.close()
+        except Exception:
+            continue
+    return False
+
+
 def is_bot_mode_managed(home: str | os.PathLike | None = None) -> bool:
-    """True when ANY profile on this install is Bot-Mode-managed. Never raises. The
+    """True when this install is Bot-Mode-managed: any profile carries the
+    ``ui_meta['hermes-bots']`` marker, OR the relay roster is non-empty, OR a canonical
+    'Bot Chat' session already exists (the last two are the #157780 fallbacks for a
+    preinstalled bot that never wrote the local marker). Never raises. The
     ``message_agent`` injection gate — deliberately independent of the protocol section's
     emptiness: a SOUL.md carrying the legacy protocol gets an empty section but still gets the tool."""
-    return _swallow(lambda: _any_managed(_hermes_root(_resolve_home(home))), False)
+    def _check() -> bool:
+        root = _hermes_root(_resolve_home(home))
+        return _any_managed(root) or _relay_roster_active(root) or _bot_chat_session_exists(root)
+
+    return _swallow(_check, False)
 
 
 def _role_line(*parts: str) -> str:
