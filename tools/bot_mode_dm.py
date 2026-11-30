@@ -594,8 +594,45 @@ def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dic
     assert profile_home is not None
     home = str(profile_home)
     
-    intent = dict(owner=owner, message=Path(dm_file).read_text(encoding="utf-8-sig"),
-                  delivery_id=_dm_delivery_id(dm_file),
+    # Part 2: Check idle status before intent dict - queue offline DMs when owner.session_id == '' (idle seat)
+    if owner.get("session_id") == "":
+        # Idle seat detected: enqueue the DM for later delivery when the seat goes live.
+        try:
+            from pathlib import Path as PathType
+            
+            holder = _open_holder(PathType(home))
+            
+            # Import admit_session_input here to avoid circular import issues
+            from persistence.sqlite.authority._admission_store import admit_session_input
+            
+            # Construct the minimal intent payload needed for admission
+            dm_content = Path(dm_file).read_text(encoding="utf-8-sig")
+            request_id = intent["delivery_id"] if "intent" in locals() else _dm_delivery_id(dm_file)
+            payload = dict(reply=None, error="no_live_target", reason=f"No Bot Chat session active (session_id is empty): {dm_content}")
+            
+            record = admit_session_input(
+                holder=holder,
+                epoch=int(owner.get("epoch", 0)),
+                principal_id=owner.get("principal_id", ""),
+                session_id="",
+                request_id=request_id,
+                payload=payload,
+                intent='queue',
+                gate=None,
+                replaces=None,
+                supersedes=None,
+                api_target=None,
+                rewrite=None,
+                hosted=None,
+                fold=None,
+            )
+            return record[0] if isinstance(record, tuple) else record  # _admit_input returns (row, created) or row
+        except Exception as exc:
+            logger.warning("Queued admission failed for idle DM: %s", str(exc))
+            pass
+    
+    intent = dict(owner=owner, message=dm_content,
+                  delivery_id=request_id or _dm_delivery_id(dm_file),
                   **({"author": author} if author else {}))
     
     try:
@@ -612,6 +649,7 @@ def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dic
 
     home = intent["owner"]["profile_home"]
     record = read_delivery_result(home, intent["delivery_id"])
+    
     if record is None or intent["owner"].get("canonical"):
         from hermes_cli.gateway_client import GatewayRPCError
         from tools.bot_failure_reasons import HELD_NOT_SENT
