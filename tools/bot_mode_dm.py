@@ -125,17 +125,21 @@ def message_agent_tool_schema() -> dict:
 
 
 def message_agent_authorized(agent: Any) -> bool:
-    """The ``message_agent`` gate: a protocol-enabled agent whose session is a managed
-    Bot-Mode canonical Bot Chat. Session-stable, so it is prompt-cache safe to re-evaluate
-    on every tool-snapshot rebuild. Never raises."""
+    """The ``message_agent`` gate: a protocol-enabled agent on a Bot-Mode-managed install.
+
+    The managed check is the guard — a managed bot must reach its teammates from any
+    session it is in, not only the canonical 'Bot Chat'. The old title requirement left
+    ``message_agent`` out of every ordinary session (the gap this fixes; see #157780).
+    Session-stable, so it is prompt-cache safe to re-evaluate on every tool-snapshot
+    rebuild. Never raises."""
     try:
         if not getattr(agent, "_bot_mode_protocol", True):
             return False
-        from tools.bot_mode_probe import BOT_CHAT_TITLE, is_bot_mode_managed
+        from tools.bot_mode_probe import is_bot_mode_managed
 
         # Managed-install check, NOT section non-emptiness: a SOUL.md carrying the
         # legacy protocol text gets an empty section but must still get the tool.
-        return _session_title(agent) == BOT_CHAT_TITLE and is_bot_mode_managed(_agent_home(agent))
+        return is_bot_mode_managed(_agent_home(agent))
     except Exception:  # pragma: no cover — must never break a turn
         logger.debug("message_agent_authorized failed", exc_info=True)
         return False
@@ -254,7 +258,9 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
                        expects_reply: Any = True, cancel: str = "", constraints: str = "", expecting: str = "") -> str:
     """Deliver ``message`` to ``target``'s Bot Chat (several comma-separated targets fan out),
     or withdraw the caller's own request ``cancel``. Returns a JSON ack/error.
-    ``agent`` is the calling AIAgent — used for the Bot Chat gate and sender identity."""
+    ``agent`` is the calling AIAgent — used for the managed-install gate and sender identity.
+    Any session on a managed install may send; the *target* is still resolved to its canonical
+    Bot Chat (see #157780)."""
     home = _agent_home(agent)
     try:
         from tools.bot_mode_probe import (
@@ -262,9 +268,6 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
             _profile_name as _self_profile_name, _roster, is_bot_mode_managed,
         )
 
-        if _session_title(agent) != BOT_CHAT_TITLE:
-            return _err("message_agent is only available in a Bot Mode 'Bot Chat' session. "
-                        "This session is not one; do not retry.")
         if not is_bot_mode_managed(home):
             return _err("This install is not Bot-Mode-managed (no bot roster); "
                         "message_agent is unavailable. Do not retry.")
