@@ -1,8 +1,9 @@
-"""Tests for tools/bot_mode_dm.py — the Bot-Chat-only ``message_agent`` tool.
+"""Tests for tools/bot_mode_dm.py — the ``message_agent`` tool.
 
-The containment contract is the headline here: the tool must exist ONLY in a
-canonical Bot Chat session on a Bot-Mode-managed install, and must refuse to
-deliver from anywhere else even if a schema leaks.
+The gate is the managed roster, not the session title (#157780): on a
+Bot-Mode-managed install the tool exists in ANY session and may deliver from any
+session; an unmanaged install (no bot roster, no relay roster, no Bot Chat) gets
+no tool in any session and delivery from anywhere else still refuses.
 """
 
 import json
@@ -123,13 +124,15 @@ def test_restores_allowlist_when_schema_survives_surface_refresh(tmp_path):
     "title",
     ["", "My research chat", "Group: room-abc123", "handoff-12ab34cd"],
 )
-def test_never_injects_outside_bot_chat(tmp_path, title):
-    """CLI sessions, ordinary chats, group-room member sessions: no tool."""
+def test_injects_on_any_session_on_managed_install(tmp_path, title):
+    """A managed bot reaches its teammates from ANY session — the old Bot-Chat-only
+    restriction left ``message_agent`` out of every ordinary session (#157780)."""
     home = _managed_home(tmp_path)
     agent = _FakeAgent(home, title=title)
-    assert bot_mode_dm.ensure_message_agent_tool(agent) is False
-    assert agent.tools == []
-    assert agent.valid_tool_names == set()
+    assert bot_mode_dm.ensure_message_agent_tool(agent) is True
+    names = [t["function"]["name"] for t in agent.tools]
+    assert names == [bot_mode_dm.MESSAGE_AGENT_TOOL_NAME]
+    assert bot_mode_dm.MESSAGE_AGENT_TOOL_NAME in agent.valid_tool_names
 
 
 def test_never_injects_on_unmanaged_install(tmp_path):
