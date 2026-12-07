@@ -136,11 +136,48 @@ def _any_managed(root: Path) -> bool:
     return any(_is_bot_managed(d) for _n, d in _roster(root))
 
 
+def _relay_roster_active(root: Path) -> bool:
+    """True when the Desktop relay roster is non-empty — indicates managed bots that
+    may not carry a local ``ui_meta['hermes-bots']`` marker but are reachable via the
+    relay (roster entries from connected machines). Never raises."""
+    return bool(_swallow(lambda: _remote_roster(root), []))
+
+
+def _bot_chat_session_exists(root: Path) -> bool:
+    """Detect a Bot Chat session directory even when no profile carries the local marker.
+    Checks the canonical sessions path for a session whose title is ``BOT_CHAT_TITLE``.
+    Marker-less: works for relay-only managed bots. Never raises."""
+    sessions_dir = root / "sessions"
+    if not sessions_dir.is_dir():
+        return False
+    for session_dir in sessions_dir.iterdir():
+        meta = session_dir / "metadata.json"
+        if not meta.is_file():
+            continue
+        try:
+            import json as _json
+            data = _json.loads(meta.read_text(errors="replace"))
+            if isinstance(data, dict) and data.get("title") == BOT_CHAT_TITLE:
+                return True
+        except Exception:
+            continue
+    return False
+
+
 def is_bot_mode_managed(home: str | os.PathLike | None = None) -> bool:
     """True when ANY profile on this install is Bot-Mode-managed. Never raises. The
     ``message_agent`` injection gate — deliberately independent of the protocol section's
-    emptiness: a SOUL.md carrying the legacy protocol gets an empty section but still gets the tool."""
-    return _swallow(lambda: _any_managed(_hermes_root(_resolve_home(home))), False)
+    emptiness: a SOUL.md carrying the legacy protocol gets an empty section but still gets the tool.
+
+    Also returns True when a relay roster is active (detected via the Desktop relay) or when
+    a Bot Chat session directory exists — both indicate managed-bot infrastructure even without
+    a local ``ui_meta['hermes-bots']`` marker."""
+    root = _hermes_root(_resolve_home(home))
+    return (
+        _any_managed(root)
+        or _relay_roster_active(root)
+        or _bot_chat_session_exists(root)
+    )
 
 
 def _role_line(*parts: str) -> str:
