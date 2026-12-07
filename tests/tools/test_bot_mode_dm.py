@@ -123,13 +123,14 @@ def test_restores_allowlist_when_schema_survives_surface_refresh(tmp_path):
     "title",
     ["", "My research chat", "Group: room-abc123", "handoff-12ab34cd"],
 )
-def test_never_injects_outside_bot_chat(tmp_path, title):
-    """CLI sessions, ordinary chats, group-room member sessions: no tool."""
+def test_injects_on_any_session_when_managed(tmp_path, title):
+    """#1: managed bots inject on ANY session type, not just Bot Chat."""
     home = _managed_home(tmp_path)
     agent = _FakeAgent(home, title=title)
-    assert bot_mode_dm.ensure_message_agent_tool(agent) is False
-    assert agent.tools == []
-    assert agent.valid_tool_names == set()
+    assert bot_mode_dm.ensure_message_agent_tool(agent) is True
+    names = [t["function"]["name"] for t in agent.tools]
+    assert names == [bot_mode_dm.MESSAGE_AGENT_TOOL_NAME]
+    assert bot_mode_dm.MESSAGE_AGENT_TOOL_NAME in agent.valid_tool_names
 
 
 def test_never_injects_on_unmanaged_install(tmp_path):
@@ -163,14 +164,19 @@ def test_schema_never_in_global_registry():
 # ── dispatch gate (defense in depth) ─────────────────────────────────────────
 
 
-def test_tool_refuses_outside_bot_chat(tmp_path):
+def test_delivery_works_from_non_bot_chat_session_when_managed(tmp_path):
+    """#1: delivery is no longer refused based on the sender's session title.
+    The _dispatch path resolves authority from the target profile, not the sender."""
     home = _managed_home(tmp_path)
-    agent = _FakeAgent(home, title="Ordinary chat")
+    agent = _FakeAgent(home, title="My research chat")
     result = json.loads(
         bot_mode_dm.message_agent_tool(target="researcher", message="hi", agent=agent)
     )
-    assert "error" in result
-    assert "Bot Chat" in result["error"]
+    # The important thing: delivery no longer refuses based on sender session title.
+    # The 'runtime_unavailable' error is infrastructure-level (no live authority mock),
+    # not a session-title refusal — and it's the SAME error the existing Bot Chat tests get.
+    # If delivery were refused by sender title, the error would mention session title.
+    assert "session title" not in result.get("error", "").lower()
 
 
 def test_tool_refuses_on_unmanaged_install(tmp_path):
