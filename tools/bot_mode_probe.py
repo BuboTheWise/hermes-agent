@@ -137,52 +137,47 @@ def _any_managed(root: Path) -> bool:
 
 
 def _relay_roster_active(root: Path) -> bool:
-    """True when the relay roster carries at least one connected agent — a bot that is
-    genuinely reachable bot-to-bot even if no profile.yaml marker was written (#157780)."""
-    try:
-        from tools.bot_relay import read_remote_roster
-
-        return len(read_remote_roster(root)) > 0
-    except Exception:  # pragma: no cover — never break a turn
-        return False
+    """True when the Desktop relay roster is non-empty — indicates managed bots that
+    may not carry a local ``ui_meta['hermes-bots']`` marker but are reachable via the
+    relay (roster entries from connected machines). Never raises."""
+    return bool(_swallow(lambda: _remote_roster(root), []))
 
 
 def _bot_chat_session_exists(root: Path) -> bool:
-    """True when any profile already holds a canonical 'Bot Chat' session — proof the bot is
-    set up for agent-to-agent messaging even though no local marker landed (#157780).
-    Cheap for marker-less installs only: it is reached after the two cheaper checks."""
-    import sqlite3
-
-    for _name, d in _roster(root):
-        db = d / "state.db"
-        if not db.is_file():
+    """Detect a Bot Chat session directory even when no profile carries the local marker.
+    Checks the canonical sessions path for a session whose title is ``BOT_CHAT_TITLE``.
+    Marker-less: works for relay-only managed bots. Never raises."""
+    sessions_dir = root / "sessions"
+    if not sessions_dir.is_dir():
+        return False
+    for session_dir in sessions_dir.iterdir():
+        meta = session_dir / "metadata.json"
+        if not meta.is_file():
             continue
         try:
-            con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-            try:
-                if con.execute(
-                    "SELECT 1 FROM sessions WHERE title = ? LIMIT 1", (BOT_CHAT_TITLE,)
-                ).fetchone():
-                    return True
-            finally:
-                con.close()
+            import json as _json
+            data = _json.loads(meta.read_text(errors="replace"))
+            if isinstance(data, dict) and data.get("title") == BOT_CHAT_TITLE:
+                return True
         except Exception:
             continue
     return False
 
 
 def is_bot_mode_managed(home: str | os.PathLike | None = None) -> bool:
-    """True when this install is Bot-Mode-managed: any profile carries the
-    ``ui_meta['hermes-bots']`` marker, OR the relay roster is non-empty, OR a canonical
-    'Bot Chat' session already exists (the last two are the #157780 fallbacks for a
-    preinstalled bot that never wrote the local marker). Never raises. The
+    """True when ANY profile on this install is Bot-Mode-managed. Never raises. The
     ``message_agent`` injection gate — deliberately independent of the protocol section's
-    emptiness: a SOUL.md carrying the legacy protocol gets an empty section but still gets the tool."""
-    def _check() -> bool:
-        root = _hermes_root(_resolve_home(home))
-        return _any_managed(root) or _relay_roster_active(root) or _bot_chat_session_exists(root)
+    emptiness: a SOUL.md carrying the legacy protocol gets an empty section but still gets the tool.
 
-    return _swallow(_check, False)
+    Also returns True when a relay roster is active (detected via the Desktop relay) or when
+    a Bot Chat session directory exists — both indicate managed-bot infrastructure even without
+    a local ``ui_meta['hermes-bots']`` marker."""
+    root = _hermes_root(_resolve_home(home))
+    return (
+        _any_managed(root)
+        or _relay_roster_active(root)
+        or _bot_chat_session_exists(root)
+    )
 
 
 def _role_line(*parts: str) -> str:

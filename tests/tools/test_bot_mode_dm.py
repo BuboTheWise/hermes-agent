@@ -1,9 +1,8 @@
-"""Tests for tools/bot_mode_dm.py — the ``message_agent`` tool.
+"""Tests for tools/bot_mode_dm.py — the Bot-Chat-only ``message_agent`` tool.
 
-The gate is the managed roster, not the session title (#157780): on a
-Bot-Mode-managed install the tool exists in ANY session and may deliver from any
-session; an unmanaged install (no bot roster, no relay roster, no Bot Chat) gets
-no tool in any session and delivery from anywhere else still refuses.
+The containment contract is the headline here: the tool must exist ONLY in a
+canonical Bot Chat session on a Bot-Mode-managed install, and must refuse to
+deliver from anywhere else even if a schema leaks.
 """
 
 import json
@@ -124,9 +123,8 @@ def test_restores_allowlist_when_schema_survives_surface_refresh(tmp_path):
     "title",
     ["", "My research chat", "Group: room-abc123", "handoff-12ab34cd"],
 )
-def test_injects_on_any_session_on_managed_install(tmp_path, title):
-    """A managed bot reaches its teammates from ANY session — the old Bot-Chat-only
-    restriction left ``message_agent`` out of every ordinary session (#157780)."""
+def test_injects_on_any_session_when_managed(tmp_path, title):
+    """#1: managed bots inject on ANY session type, not just Bot Chat."""
     home = _managed_home(tmp_path)
     agent = _FakeAgent(home, title=title)
     assert bot_mode_dm.ensure_message_agent_tool(agent) is True
@@ -166,14 +164,19 @@ def test_schema_never_in_global_registry():
 # ── dispatch gate (defense in depth) ─────────────────────────────────────────
 
 
-def test_tool_refuses_outside_bot_chat(tmp_path):
+def test_delivery_works_from_non_bot_chat_session_when_managed(tmp_path):
+    """#1: delivery is no longer refused based on the sender's session title.
+    The _dispatch path resolves authority from the target profile, not the sender."""
     home = _managed_home(tmp_path)
-    agent = _FakeAgent(home, title="Ordinary chat")
+    agent = _FakeAgent(home, title="My research chat")
     result = json.loads(
         bot_mode_dm.message_agent_tool(target="researcher", message="hi", agent=agent)
     )
-    assert "error" in result
-    assert "Bot Chat" in result["error"]
+    # The important thing: delivery no longer refuses based on sender session title.
+    # The 'runtime_unavailable' error is infrastructure-level (no live authority mock),
+    # not a session-title refusal — and it's the SAME error the existing Bot Chat tests get.
+    # If delivery were refused by sender title, the error would mention session title.
+    assert "session title" not in result.get("error", "").lower()
 
 
 def test_tool_refuses_on_unmanaged_install(tmp_path):

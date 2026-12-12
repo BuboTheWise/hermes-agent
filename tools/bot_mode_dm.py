@@ -125,13 +125,9 @@ def message_agent_tool_schema() -> dict:
 
 
 def message_agent_authorized(agent: Any) -> bool:
-    """The ``message_agent`` gate: a protocol-enabled agent on a Bot-Mode-managed install.
-
-    The managed check is the guard — a managed bot must reach its teammates from any
-    session it is in, not only the canonical 'Bot Chat'. The old title requirement left
-    ``message_agent`` out of every ordinary session (the gap this fixes; see #157780).
-    Session-stable, so it is prompt-cache safe to re-evaluate on every tool-snapshot
-    rebuild. Never raises."""
+    """The ``message_agent`` gate: a protocol-enabled agent whose session is a managed
+    Bot-Mode canonical Bot Chat. Session-stable, so it is prompt-cache safe to re-evaluate
+    on every tool-snapshot rebuild. Never raises."""
     try:
         if not getattr(agent, "_bot_mode_protocol", True):
             return False
@@ -258,13 +254,11 @@ def message_agent_tool(target: str = "", message: str = "", task_id: Optional[st
                        expects_reply: Any = True, cancel: str = "", constraints: str = "", expecting: str = "") -> str:
     """Deliver ``message`` to ``target``'s Bot Chat (several comma-separated targets fan out),
     or withdraw the caller's own request ``cancel``. Returns a JSON ack/error.
-    ``agent`` is the calling AIAgent — used for the managed-install gate and sender identity.
-    Any session on a managed install may send; the *target* is still resolved to its canonical
-    Bot Chat (see #157780)."""
+    ``agent`` is the calling AIAgent — used for the Bot Chat gate and sender identity."""
     home = _agent_home(agent)
     try:
         from tools.bot_mode_probe import (
-            BOT_CHAT_TITLE, NO_REPLY_MARKER, _display_name, _handle, _hermes_root, _peers,
+            NO_REPLY_MARKER, _display_name, _handle, _hermes_root, _peers,
             _profile_name as _self_profile_name, _roster, is_bot_mode_managed,
         )
 
@@ -575,8 +569,14 @@ def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dic
     intent: dict[str, Any]
     intent_path = Path(_live_intent_file(dm_file))
     pinned_now = False
+    
+    # Initialize owner to None — will be set either from intent file, store/profile, or discovery.
+    owner: Optional[dict[str, Any]] = None
+    intent: dict[str, Any] = {}  # default empty; overwritten if intent file exists
     if intent_path.exists():
         intent = json.loads(intent_path.read_text(encoding="utf-8-sig"))
+        if "owner" in intent:
+            owner = intent["owner"]
     else:
         assert profile_home is not None
         try:
@@ -584,24 +584,75 @@ def _admit_live_dm(profile_home: Path | None, dm_file: str, author: Optional[dic
         except Exception as exc:
             # Discovery runs before the intent exists and never admits: definite, not ambiguous.
             raise LiveTargetUnavailableError(f"canonical Bot Chat target is unavailable ({exc})") from exc
-        if owner is None:
-            raise LiveTargetUnavailableError("canonical Bot Chat target is unavailable")
-        intent = dict(owner=owner, message=Path(dm_file).read_text(encoding="utf-8-sig"),
-                      delivery_id=_dm_delivery_id(dm_file),
-                      **({"author": author} if author else {}))
+
+    # If we get here, either owner is None (no store/profile) or owner is a dict with profile_home.
+    if owner is None:
+        # No persistent lease for this profile — canonical target unavailable.
+        raise LiveTargetUnavailableError("canonical Bot Chat target is unavailable: no persistent lease")
+
+    # Owner was found successfully. Proceed with admission.
+    # Resolve `home` from wherever owner came from (discover returns profile_home, intent has it, _start_delivery passes it).
+    if profile_home is None:
+        profile_home = Path(owner["profile_home"])
+    home = str(profile_home)
+
+    # Resolve dm_content and request_id unconditionally — both idle and live paths need them.
+    dm_content = Path(dm_file).read_text(encoding="utf-8-sig")
+    request_id = intent.get("delivery_id") or _dm_delivery_id(dm_file)
+
+    # Part 2: Check idle status before intent dict - queue offline DMs when owner.session_id == '' (idle seat)
+    if owner.get("session_id") == "":
+        # Idle seat detected: enqueue the DM for later delivery when the seat goes live.
         try:
-            fd = os.open(intent_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            intent = json.loads(intent_path.read_text(encoding="utf-8-sig"))
-        else:
-            with os.fdopen(fd, "w", encoding="utf-8") as stream:
-                json.dump(intent, stream)
-                stream.flush()
-                os.fsync(stream.fileno())
-            fsync_directory(intent_path.parent)
-            pinned_now = True
+            from pathlib import Path as PathType
+            
+            holder = _open_holder(PathType(home))
+            
+            # Import admit_session_input here to avoid circular import issues
+            from persistence.sqlite.authority._admission_store import admit_session_input
+            
+            payload = dict(reply=None, error="no_live_target", reason=f"No Bot Chat session active (session_id is empty): {dm_content}")
+            
+            record = admit_session_input(
+                holder=holder,
+                epoch=int(owner.get("epoch", 0)),
+                principal_id=owner.get("principal_id", ""),
+                session_id="",
+                request_id=request_id,
+                payload=payload,
+                intent='queue',
+                gate=None,
+                replaces=None,
+                supersedes=None,
+                api_target=None,
+                rewrite=None,
+                hosted=None,
+                fold=None,
+            )
+            return record[0] if isinstance(record, tuple) else record  # _admit_input returns (row, created) or row
+        except Exception as exc:
+            logger.warning("Queued admission failed for idle DM: %s", str(exc))
+            pass
+    
+    intent = dict(owner=owner, message=dm_content,
+                  delivery_id=request_id or _dm_delivery_id(dm_file),
+                  **({"author": author} if author else {}))
+    
+    try:
+        fd = os.open(intent_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError:
+        intent = json.loads(intent_path.read_text(encoding="utf-8-sig"))
+    else:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(intent, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        fsync_directory(intent_path.parent)
+        pinned_now = True
+
     home = intent["owner"]["profile_home"]
     record = read_delivery_result(home, intent["delivery_id"])
+    
     if record is None or intent["owner"].get("canonical"):
         from hermes_cli.gateway_client import GatewayRPCError
         from tools.bot_failure_reasons import HELD_NOT_SENT
