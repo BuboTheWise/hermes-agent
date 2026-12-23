@@ -229,6 +229,8 @@ class ManagedWorker:
         self._requested = False
         self._frames = deque()
         self._arrived = None
+        # Part 1 wedge window: latched when the first frame is read; before hello stays off.
+        self.has_hello = False
         self.stderr_drain = None
         # Exact secrets this worker was handed; the stderr sink scrubs them besides the patterns.
         self.secrets = []
@@ -276,6 +278,9 @@ class ManagedWorker:
 
     def _deliver(self, item):
         self.last_frame_at = time.monotonic()
+        # Part 1 wedge window: latch has_hello on the first non-exception frame.
+        if not self.has_hello and not isinstance(item, Exception):
+            self.has_hello = True
         self._frames.append(item)
         self._arrived.set()
 
@@ -319,7 +324,9 @@ class ManagedWorker:
     async def next_frame(self, timeout, ack):
         """Read one frame. A requested Stop bounds supervision to ``ack`` seconds TOTAL from the
         first Stop: a child that keeps emitting valid frames is escalated on the same deadline as a
-        silent one, instead of leaving the turn started behind it."""
+        silent one, instead of leaving the turn started behind it. Part 1 wedge window: track
+        whether we've seen any frame; before hello, a long read gets managed_worker_hello_timeout;
+        after hello, it gets managed_worker_wedged."""
         if self.reader is None:
             self._arrived = asyncio.Event()
             from agent.memory_provider import spawn_context_thread
@@ -335,7 +342,11 @@ class ManagedWorker:
             if not self._frames and not self.stop.is_set():
                 await asyncio.wait({arrived, stopper}, timeout=timeout, return_when=asyncio.FIRST_COMPLETED)
                 if not self._frames and not self.stop.is_set():
-                    raise AuthorityRefusal('managed_worker_hello_timeout')
+                    # Part 1 wedge window: after hello we raise managed_worker_wedged, before hello it's
+                    # managed_worker_hello_timeout. The read timeout=None is the verified root cause; a
+                    # long-waiting turn with no new frame dies within agent.gateway_timeout seconds.
+                    reason = 'managed_worker_wedged' if self.has_hello else 'managed_worker_hello_timeout'
+                    raise AuthorityRefusal(reason)
             if not self._frames:
                 # Only a latched Stop gets here; its window runs from the first Stop.
                 remaining = self._stop_budget(ack)

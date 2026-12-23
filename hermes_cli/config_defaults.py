@@ -1881,6 +1881,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # claim_expires NULL with a dead worker) that TTL/crash/stale recovery can't see. False
         # keeps orphans frozen for manual forensics.
         "reconcile_orphans": True,
+        # Board-side stall sweep: recorded worker + activity silence for this many seconds (0=off).
+        # Must default >= agent.gateway_timeout + STOP_ACK_SECONDS so owner wedge fires first.
+        # New config for Part 2 (stall sweep) and Part 3 floor basis.
+        "kanban.worker_stall_timeout_seconds": 3600,
         # Notify subscriptions survive `done` (completion is reversible) and are removed on archive.
         # On boards that never archive, the notifier GC purges subscriptions for tasks done with no
         # activity for this many days so stale rows aren't scanned forever. 0 = off.
