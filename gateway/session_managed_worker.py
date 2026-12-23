@@ -231,6 +231,8 @@ class ManagedWorker:
         self._arrived = None
         # Part 1 wedge window: latched when the first frame is read; before hello stays off.
         self.has_hello = False
+        # Part 1 wedge window: frames delivered to the owner; the wedge WARNING carries it.
+        self.frames_delivered = 0
         self.stderr_drain = None
         # Exact secrets this worker was handed; the stderr sink scrubs them besides the patterns.
         self.secrets = []
@@ -289,6 +291,7 @@ class ManagedWorker:
         if isinstance(item, Exception):
             raise item  # stays queued: the reader has exited, every later read fails the same way
         self._frames.popleft()
+        self.frames_delivered += 1
         self._requested = False
         if not self._frames:
             self._arrived.clear()
@@ -1030,10 +1033,17 @@ async def resume_managed(authority, ref, row, record):
 
 async def _pump(authority, ref, row, worker, process, scope):
     """Consume frames; expose the pending result only after execution.finish returns."""
+    from gateway.run import _float_env
     from gateway.run_turn_progress import publish_worker_tool_event
     accepted = usage = None
+    # Part 1 wedge window: bound each post-hello read by agent.gateway_timeout (bridged to
+    # HERMES_AGENT_TIMEOUT; <= 0 = off, parity with the unbounded read). A frame resets the
+    # window; expiry raises the wedge reason in next_frame (before hello it stays
+    # managed_worker_hello_timeout).
+    wedge = _float_env('HERMES_AGENT_TIMEOUT', 1800)
+    wedge = wedge if wedge > 0 else None
     while True:
-        frame = await worker.next_frame(None, ack=STOP_ACK_SECONDS)
+        frame = await worker.next_frame(wedge, ack=STOP_ACK_SECONDS)
         # The claim's execution stamp, not a ledger read per frame (publish_execution fences the same way).
         if authority.executing.get(ref.session_id) != row['generation']:
             raise AuthorityRefusal('stale_generation')
@@ -1089,6 +1099,11 @@ async def _turn_lost(authority, ref, row, policy, worker, scope, exc):
         raise ManagedWorkerHandedOff() from exc
     reason = exc.reason if isinstance(exc, AuthorityRefusal) else error_type_name(exc)
     logger.warning('Managed worker lost: %s', reason)
+    if reason == 'managed_worker_wedged':
+        silent_for = time.monotonic() - getattr(worker, 'last_frame_at', time.monotonic())
+        logger.warning(
+            'Managed worker wedged: no frame for %.0fs (session=%s admission=%s, %s frames delivered)',
+            silent_for, ref.session_id, row.get('admission_id'), getattr(worker, 'frames_delivered', 0))
     if scope is None:
         if isinstance(exc, asyncio.CancelledError) or (
                 isinstance(exc, AuthorityRefusal) and exc.reason == 'managed_worker_stopped'):
