@@ -10,9 +10,8 @@ KEY = 'agent:main:telegram:dm:202'
 
 
 class _Store:
-    """In-memory ``SessionStore`` double: ``set_session_metadata`` writes whichever entry is current;
-    both ``_update_entry`` variants apply *mutate* to the current entry (False: nothing changed). No
-    lock, no persistence."""
+    """SessionStore's two write paths: ``set_session_metadata`` writes whichever entry is current,
+    ``_update_entry`` applies *mutate* to the current entry under the store lock (False: no save)."""
 
     def __init__(self):
         self._entries = {}
@@ -23,8 +22,6 @@ class _Store:
     def _update_entry(self, key, mutate):
         entry = self._entries.get(key)
         return entry is not None and mutate(entry) is not False
-
-    _update_entry_metadata = _update_entry
 
 
 def _entry(session_id, created_at):

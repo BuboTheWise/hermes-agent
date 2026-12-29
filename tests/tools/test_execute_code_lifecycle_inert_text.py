@@ -13,9 +13,9 @@ _CMD = "sudo systemctl restart hermes-gateway.service"
 
 @pytest.fixture
 def in_gateway(monkeypatch):
-    from gateway import systemd_scope
+    from tools import process_registry
 
-    monkeypatch.setattr(systemd_scope, "_is_supervised_gateway_process", lambda: True)
+    monkeypatch.setattr(process_registry, "_is_supervised_gateway_process", lambda: True)
 
 
 def _blocked(code: str) -> str | None:

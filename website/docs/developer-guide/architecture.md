@@ -101,18 +101,15 @@ hermes-agent/
 │   ├── file_tools.py         # read_file, write_file, patch, search_files
 │   ├── web_tools.py          # web_search, web_extract
 │   ├── browser_use_cli.py    # browser_exec — Python over CDP (browser-harness)
+│   ├── browser_session.py    # Per-task browser sessions (+ browser_session_*.py siblings)
+│   ├── browser_launcher.py   # Local Chromium launch, reuse and orphan reaping
 │   ├── code_execution_tool.py # execute_code sandbox
 │   ├── delegate_tool.py      # Subagent delegation
-│   ├── mcp/                  # MCP client package (client.py + sibling modules)
+│   ├── mcp_tool.py           # MCP client facade (+ mcp_tool_*.py siblings)
 │   ├── credential_files.py   # File-based credential passthrough
 │   ├── env_passthrough.py    # Env var passthrough for sandboxes
 │   ├── ansi_strip.py         # ANSI escape stripping
 │   └── environments/         # Terminal backends (local, docker, ssh, modal, daytona, vercel_sandbox)
-│
-├── browser/                  # Browser sessions, Chromium launch and the CDP supervisor
-│   ├── session.py            # Per-task browser sessions (+ session_*.py siblings)
-│   ├── launcher.py           # Local Chromium launch, reuse and orphan reaping
-│   └── supervisor.py         # Persistent CDP supervisor (dialogs, frames)
 │
 ├── gateway/                  # Messaging platform gateway
 │   ├── run.py                # GatewayRunner facade — message dispatch (+ run_*.py siblings)
@@ -129,9 +126,8 @@ hermes-agent/
 │                             #   whatsapp, matrix, mattermost, email, sms,
 │                             #   feishu, irc, line, teams, google_chat,
 │                             #   buzz, ntfy, photon, raft, simplex, whatsapp_cloud,
-│                             #   signal, weixin, bluebubbles
+│                             #   signal, weixin, bluebubbles, qqbot
 │                             #   (Home Assistant: `homeassistant` catalog plugin;
-│                             #    QQ Bot: official `qqbot` plugin, installed by default;
 │                             #    Yuanbao, DingTalk, WeCom: Hermes Labs plugins)
 │
 ├── acp_adapter/              # ACP server (VS Code / Zed / JetBrains)
@@ -285,4 +281,4 @@ model_tools.py  (imports tools/registry + triggers tool discovery)
 run_agent.py, cli.py, batch_runner.py, environments/
 ```
 
-This chain means tool registration happens at import time, before any agent instance is created. `discover_builtin_tools()` imports the tool modules named in `_TOOL_MODULES` in `tools/registry.py`; `just check` fails when a file that registers a tool is missing from that list.
+This chain means tool registration happens at import time, before any agent instance is created. Any `tools/*.py` file with a top-level `registry.register()` call is auto-discovered — no manual import list needed.

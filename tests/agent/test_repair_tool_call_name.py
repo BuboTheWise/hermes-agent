@@ -6,9 +6,8 @@ class-like tool-call names (``TodoTool_tool``, ``Patch_tool``,
 "Unknown tool" even though the target tool was registered under a
 snake_case name. The repair routine now normalizes CamelCase,
 strips trailing ``_tool`` / ``-tool`` / ``tool`` suffixes (up to
-twice to handle double-tacked suffixes like ``TodoTool_tool``). A name
-that is merely *close* to a registered tool is never repaired (see
-``TestSimilarNamesAreNotExecuted``).
+twice to handle double-tacked suffixes like ``TodoTool_tool``), and
+falls back to fuzzy match.
 """
 from __future__ import annotations
 
@@ -120,17 +119,16 @@ class TestVolcEngineXmlPollution:
         assert repair("write file") == "write_file"
 
 
-    def test_leading_quote_is_not_repaired(self, repair):
+    def test_leading_quote_falls_through_to_fuzzy_match(self, repair):
         # Sanitizer only trims when the XML char is at idx > 0 — a
-        # name that *starts* with a quote is left untouched. It is no
-        # longer fuzzy-matched onto "terminal" either: it is reported
-        # as unknown with a "Did you mean" hint
-        # (tests/agent/test_tool_name_suggestion.py).
-        assert repair('"terminal"') is None
+        # name that *starts* with a quote is left untouched so the
+        # rest of the pipeline (fuzzy match at 0.7 cutoff) can still
+        # recover the obvious target.
+        assert repair('"terminal"') == "terminal"
 
 
 @pytest.mark.parametrize("name, repaired", [
-    ("READ_FILE", "read_file"),
+    ("read_fiel", "read_file"),
     ('terminal" parameter="command" string="true', "terminal"),  # #33007 shape, anthropic_messages
 ])
 def test_repaired_name_reaches_the_native_replay(name, repaired):

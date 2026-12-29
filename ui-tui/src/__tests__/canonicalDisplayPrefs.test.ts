@@ -7,12 +7,12 @@ const flush = () => new Promise(resolve => setImmediate(resolve))
 
 const COMMANDS = [
   '/mouse off',
-  '/verbose density on',
-  '/verbose details expanded',
-  '/verbose details tools hidden',
-  '/verbose focus on',
+  '/density on',
+  '/details expanded',
+  '/details tools hidden',
+  '/focus on',
   '/statusbar off',
-  '/statusbar battery on'
+  '/battery on'
 ]
 
 // Main persisted these through config.set; the shared owner serves the same keys profile-wide

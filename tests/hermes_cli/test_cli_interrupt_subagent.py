@@ -15,7 +15,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, patch
 
-from tools.context import set_interrupt
+from tools.interrupt import set_interrupt
 
 
 class TestCLISubagentInterrupt(unittest.TestCase):

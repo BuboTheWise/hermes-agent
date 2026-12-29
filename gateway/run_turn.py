@@ -23,7 +23,6 @@ from contextlib import nullcontext, suppress
 from contextvars import copy_context
 from gateway.bot_peer_notices import automatic_notices_allowed
 from gateway.config import Platform
-from gateway.platform_registry import registered_trait
 from gateway.platforms.base import BasePlatformAdapter, ProcessingOutcome, describe_proxy_error, safe_proxy_url_for_log
 from gateway.platforms.event import MessageEvent
 from gateway.platforms.helpers import hash_for_log, typing_metadata_for_turn
@@ -467,11 +466,11 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             with _profile_runtime_scope(Path(profile_home)):
                 return await self._execute_mcp_reload(event)
         try:
-            from tools.mcp.lifecycle import shutdown_mcp_servers
-            from tools.mcp.discovery import discover_mcp_tools, retry_mcp_connections_now
-            from tools.mcp.client import _servers, _lock, _server_visible_in_scope
+            from tools.mcp_tool_lifecycle import shutdown_mcp_servers
+            from tools.mcp_tool_discovery import discover_mcp_tools, retry_mcp_connections_now
+            from tools.mcp_tool import _servers, _lock, _server_visible_in_scope
             from tools.mcp_tool_agent import reprobe_tool_availability
-            from tools.mcp.scope import _key_name
+            from tools.mcp_tool_scope import _key_name
             from tools.registry import registry
 
             reload_scope = registry.current_scope_key() if multiplex else None
@@ -484,14 +483,14 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             await self._run_in_executor_with_context(lambda: shutdown_mcp_servers(scope=reload_scope))
             # Explicit reload re-probes availability and retries cooled-down connections once.
             reprobe_tool_availability()
-            from tools.mcp.oauth import suppress_interactive_oauth
+            from tools.mcp_oauth import suppress_interactive_oauth
             with suppress_interactive_oauth():
                 await self._run_in_executor_with_context(retry_mcp_connections_now)
                 new_tools = await self._run_in_executor_with_context(discover_mcp_tools)
 
             connected_servers = _scoped_server_names()
             if reload_scope is not None:
-                from tools.mcp.client import _mcp_tool_server_names
+                from tools.mcp_tool import _mcp_tool_server_names
                 with _lock:
                     new_tools = [n for n in new_tools if _mcp_tool_server_names.get(n) in connected_servers]
             # (label, i18n key, names); i18n lines list reconnected first, the injected note added first.
@@ -503,7 +502,7 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             lines = [t("gateway.reload_mcp.header")] + [
                 t(key, names=", ".join(sorted(names))) for _label, key, names in changes if names
             ]
-            from tools.mcp.discovery import mcp_servers_not_connected
+            from tools.mcp_tool_discovery import mcp_servers_not_connected
             failed = await self._run_in_executor_with_context(mcp_servers_not_connected)
             lines.append(t("gateway.reload_mcp.none_connected") if not connected_servers else t(
                 "gateway.reload_mcp.tools_available", tools=len(new_tools), servers=len(connected_servers)))
@@ -1055,18 +1054,19 @@ class GatewayTurnMixin(GatewayBackgroundMixin, GatewayTurnPrepareMixin, GatewayT
             if source.user_id:
                 _progress_metadata.setdefault("recipient_user_id", source.user_id)
         # Buzz has no native thread_id: thread via reply-to unless the user opted out.
-        _reply_anchored = registered_trait(source.platform, "thread_reply_anchor", False)
         _progress_reply_to = (
             event_message_id
-            if ((_reply_anchored or source.platform == Platform.MATTERMOST) and source.thread_id and event_message_id)
+            if (source.platform in (Platform.FEISHU, Platform.MATTERMOST) and source.thread_id and event_message_id)
             or (is_buzz and event_message_id and _progress_reply_in_thread)
             or _relay_prospective_thread_id
             else None
         )
-        _status_thread_metadata = (
-            {"thread_id": _progress_thread_id, "reply_to_message_id": event_message_id}
-            if _reply_anchored and source.thread_id and event_message_id else self._thread_metadata_for_progress(
-                source, event_message_id, _progress_thread_id, _relay_prospective_thread_id))
+        if source.platform == Platform.FEISHU and source.thread_id and event_message_id:
+            _status_thread_metadata = {"thread_id": _progress_thread_id, "reply_to_message_id": event_message_id}
+        else:
+            _status_thread_metadata = self._thread_metadata_for_progress(
+                source, event_message_id, _progress_thread_id, _relay_prospective_thread_id,
+            )
         return _progress_metadata, _progress_reply_to, _status_thread_metadata
 
     async def _run_agent_write_tool_log(self, log_queue: Any) -> None:

@@ -256,24 +256,24 @@ The following commands are handled directly by the TUI client. Unrecognized comm
 
 ### Core (`core.ts`)
 `/help`, `/quit` (alias `/exit`), `/update`, `/clear` (alias `/new`),
-`/copy`, `/paste`,
-`/statusbar` (alias `/sb`; also `/statusbar battery|indicator`), `/queue` (alias `/q`), `/logs`, `/history`,
+`/density`, `/copy`, `/paste`, `/details` (alias `/detail`),
+`/statusbar` (alias `/sb`), `/queue` (alias `/q`), `/logs`, `/history`,
 `/save`, `/undo`, `/retry`, `/steer`, `/mouse` (alias `/scroll`),
 `/status`, `/title`, `/fortune`, `/redraw`, `/terminal-setup`
 
 ### Billing (`billing.ts`)
-`/billing` — manage Nous remote spending — buy credits, auto-reload, limits (`/billing topup`); change plan (`/billing upgrade`)
+`/billing` — manage Nous remote spending — buy credits, auto-reload, limits
 
 ### Session (`session.ts`)
 `/model`, `/sessions` (aliases `/switch`, `/session`, `/resume`),
 `/bg`, `/btw`, `/image`, `/personality`,
 `/compress`, `/branch` (alias `/fork`), `/voice`, `/skin`,
-`/yolo`, `/reasoning`, `/fast`, `/busy`, `/verbose` (also `/verbose focus|details|density`), `/usage`
+`/indicator`, `/yolo`, `/reasoning`, `/fast`, `/busy`, `/verbose`, `/usage`
 
 ### Ops (`ops.ts`)
-`/stop`, `/reload` (`.env`; `/reload mcp`, `/reload skills`), `/browser`,
+`/stop`, `/reload-mcp` (alias `/reload_mcp`), `/reload`, `/browser`,
 `/rollback`, `/agents` (alias `/tasks`), `/replay`, `/replay-diff`,
-`/skills`, `/plugins`, `/tools`
+`/skills`, `/reload-skills` (alias `/reload_skills`), `/plugins`, `/tools`
 
 ### Credits (`credits.ts`)
 `/credits` — Nous credit balance and browser top-up

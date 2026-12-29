@@ -10,8 +10,6 @@
   # edits from invalidating the venv derivation.
   pythonSrc,
   dependency-groups ? [ "all" ],
-  # nixpkgs Python packages the user adds (extraPythonPackages), built for this interpreter.
-  extraPythonPackages ? [ ],
 }:
 let
   # The interpreter family comes from pm/lock.json (pythonLock.nix owns the
@@ -46,21 +44,6 @@ let
         passthru = mkPrebuiltPassthru dependencies;
       };
     };
-
-  # extraPythonPackages join the venv as prebuilt members, the way the voice stack does, so the
-  # application imports them from its own site-packages whatever PYTHONPATH it was started with.
-  # They take names of their own: a locked package of the same name stays the lock's.
-  extraModules = lib.filter (package: package ? pythonModule)
-    (pythonPackages.requiredPythonModules extraPythonPackages);
-  extraName = package: "nixpkgs-extra-${package.pname}";
-  extraOverlay =
-    final: _prev:
-    lib.listToAttrs (
-      map (package: lib.nameValuePair (extraName package) (mkPrebuiltOverride final package { })) extraModules
-    );
-  venvMembers =
-    { hermes-agent = dependency-groups; }
-    // lib.listToAttrs (map (package: lib.nameValuePair (extraName package) [ ]) extraModules);
 
   buildSystemOverrides =
     final: prev:
@@ -131,7 +114,6 @@ let
           overlay
           buildSystemOverrides
           pythonPackageOverrides
-          extraOverlay
           # ``setup.py`` permits wheel/sdist creation only from the sealed
           # Hermes derivation. This is deliberately a derivation environment
           # variable, not a devShell variable: ``nix develop -c uv build``
@@ -172,6 +154,10 @@ in
 {
   inherit python;
 
-  venv = pythonSet.mkVirtualEnv "hermes-agent-env" venvMembers;
-  editableVenv = editableSet.mkVirtualEnv "hermes-agent-editable-env" venvMembers;
+  venv = pythonSet.mkVirtualEnv "hermes-agent-env" {
+    hermes-agent = dependency-groups;
+  };
+  editableVenv = editableSet.mkVirtualEnv "hermes-agent-editable-env" {
+    hermes-agent = dependency-groups;
+  };
 }

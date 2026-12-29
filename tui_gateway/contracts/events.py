@@ -15,8 +15,6 @@ closed, so a drifted emitter fails the suite (``registry.check_payload`` raises 
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import Field
 
 from .base import JsonValue, Payload, WireEnum
@@ -478,7 +476,7 @@ event("tool.output_risk", ToolOutputRiskPayload, doc="Tool output was classified
 
 
 class ToolProgressPayload(Payload):
-    """``tools.context.tool_progress_payload`` — an MCP server's
+    """``agent.tool_progress_relay.tool_progress_payload`` — an MCP server's
     ``notifications/progress`` for a running call, throttled to one per 500 ms per call."""
 
     tool_id: str
@@ -521,13 +519,7 @@ class NotificationShowPayload(Payload):
 
 
 class NotificationClearPayload(Payload):
-    """``scope`` names what ended. ``session``: the emitting session no longer needs the notice (it left the
-    Nous route, or its free model suppresses the line). ``account``: the account recovered, for every session
-    of this backend/profile. A client showing one notice per key for many sessions withdraws only those claims
-    and dismisses once no owner remains. Absent (older gateways): the notice is withdrawn outright."""
-
     key: str
-    scope: Literal["session", "account"] | None = None
 
 
 event("notification.show", NotificationShowPayload, doc="Show / replace a keyed out-of-band notice (toast or status bar).")

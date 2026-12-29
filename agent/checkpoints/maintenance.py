@@ -15,7 +15,8 @@ from agent.checkpoints.manager import (
     _store_path,
 )
 
-logger = logging.getLogger(__name__)
+# Pinned name: these lines stay under `hermes logs --component tools`.
+logger = logging.getLogger("tools.checkpoint_maintenance")
 
 # ---------------------------------------------------------------------------
 # Auto-maintenance

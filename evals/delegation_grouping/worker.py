@@ -120,9 +120,9 @@ TASKS = {
 }
 TASK = TASKS[TASK_ID]
 
-from gateway import systemd_scope
+import tools.process_registry as pr
 
-systemd_scope._SYSTEMD_SCOPE_AVAILABLE = False
+pr._SYSTEMD_SCOPE_AVAILABLE = False
 from tools.process_registry import process_registry
 import tools.async_delegation as ad
 from run_agent import AIAgent

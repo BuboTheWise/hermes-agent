@@ -32,15 +32,14 @@ def _make_cli():
 
 
 
-def test_process_command_status_prints_proxy_status_when_egress_is_enabled(monkeypatch):
+def test_process_command_egress_prints_proxy_status(monkeypatch):
     cli_obj = _make_cli()
-    monkeypatch.setattr("hermes_cli.proxy_cli.load_config", lambda: {"proxy": {"enabled": True}})
     monkeypatch.setattr(
         "hermes_cli.proxy_cli.format_status_text",
         lambda: "Egress proxy status\nEnabled: no",
     )
 
-    assert cli_obj.process_command("/status") is True
+    assert cli_obj.process_command("/egress") is True
 
     cli_obj.console.print.assert_called()
     printed = "\n".join(str(call.args[0]) for call in cli_obj.console.print.call_args_list)

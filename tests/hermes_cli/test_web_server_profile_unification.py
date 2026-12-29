@@ -764,7 +764,7 @@ class TestProfileScopedAudio:
     ):
         import base64
 
-        from speech.voice import mode as voice_mode
+        from tools import voice_mode
 
         seen = {}
 

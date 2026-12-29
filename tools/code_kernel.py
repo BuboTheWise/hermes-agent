@@ -38,7 +38,6 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agent import deadline as agent_deadline
-from tools.context import prompt_callback_accessors
 
 logger = logging.getLogger(__name__)
 
@@ -281,7 +280,8 @@ class CellAuthority:
         # ((getter, setter), captured value) per thread-local prompt callback (approval, sudo, vault unlock…)
         self._callbacks: list = []
         try:
-            self._callbacks = [(pair, pair[0]()) for pair in prompt_callback_accessors()]
+            from tools.thread_context import _callback_api
+            self._callbacks = [(pair, pair[0]()) for pair in _callback_api()]
         except Exception:
             # Fail-closed like propagate_context_to_thread: no callbacks → dangerous approvals deny.
             self._callbacks = []

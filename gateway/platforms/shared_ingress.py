@@ -74,13 +74,10 @@ async def bind_listener(
     except BaseException:
         await runner.cleanup()
         raise
-    # The port actually bound (a requested 0 is the OS-picked one), for readers that must not load the
-    # adapter (the dashboard topology).
-    bound = next((addr[1] for addr in runner.addresses if isinstance(addr, tuple) and len(addr) >= 2), port)
-    adapter._bound_listener_base = listener_base_url(host, bound)  # _mark_connected stamps it again
+    # The port actually bound, for readers that must not load the adapter (the dashboard topology).
     write = getattr(adapter, "_write_runtime_status_safe", None)
     if callable(write):
-        write("listener", listener_base=adapter._bound_listener_base)
+        write("listener", listener_base=listener_base_url(host, port))
     return runner
 
 

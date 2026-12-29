@@ -354,7 +354,7 @@ describe('createGatewayEventHandler', () => {
     const { confirm } = getOverlayState()
 
     confirm!.onConfirm()
-    expect(ctx.submission.submitRef.current).toHaveBeenCalledWith('/billing topup')
+    expect(ctx.submission.submitRef.current).toHaveBeenCalledWith('/topup')
   })
 
   it('deep-links a third-party provider billing page from the confirm dialog', () => {

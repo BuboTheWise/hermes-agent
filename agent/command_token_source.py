@@ -16,7 +16,6 @@ import logging
 import subprocess
 import threading
 import time
-import hermes_time
 from typing import Optional
 
 from agent.credential_source import KEY_CMD
@@ -138,21 +137,13 @@ class CommandTokenSource:
 
     def __call__(self) -> str:
         with self._lock:
-            if self._token and hermes_time.deadline_clock() < self._expires_at:
+            if self._token and time.monotonic() < self._expires_at:
                 return self._token
-            # The token's lifetime runs from when the helper was asked, so a suspend during the
-            # mint must spend it rather than restart it after the helper returns.
-            started = hermes_time.deadline_clock()
             token, ttl = _mint(self._command, self._label)
-            expires_at = started + (
+            self._token = token
+            self._expires_at = time.monotonic() + (
                 max(ttl - _TOKEN_REFRESH_LEEWAY_SECONDS, 5.0) if ttl else _NO_TTL_REFRESH_SECONDS
             )
-            if hermes_time.deadline_clock() >= expires_at:
-                raise CommandTokenError(
-                    f"key_cmd for provider {self._label!r} returned a token that expired while it was being minted"
-                )
-            self._token = token
-            self._expires_at = expires_at
             logger.debug(
                 "Minted key_cmd token for provider %s (ttl=%s)",
                 self._label, f"{int(ttl)}s" if ttl else "unknown",

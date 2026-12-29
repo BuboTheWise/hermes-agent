@@ -63,7 +63,7 @@ ANNOTATE_PREVIEW_SCHEMA = {
             "action": {
                 "type": "string",
                 "enum": list(ACTIONS),
-                "default": "add",
+                "description": "Defaults to 'add'.",
             },
             "ref": {
                 "type": "string",

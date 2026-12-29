@@ -654,7 +654,7 @@ class TestMigratedPlatformWiring:
 
     _LAZY_INSTALLABLE = (
         "teams", "telegram", "discord", "slack",
-        "matrix",
+        "matrix", "feishu",
         "google_chat",
     )
 

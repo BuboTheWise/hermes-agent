@@ -185,8 +185,7 @@ def _running_record(request: dict) -> dict | None:
     found = read_run_record(request["receipt"]["update_id"])
     if found is None or found[1].get("outcome") != "running":
         return None
-    for key in ("writer_pid", "writer_create_time", "writer_boot_start"):
-        found[1].pop(key, None)
+    found[1].pop("writer_pid", None)
     return found[1]
 
 

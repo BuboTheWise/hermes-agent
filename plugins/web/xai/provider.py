@@ -13,8 +13,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from plugins.web._common import BaseWebSearchProvider, search_fail as _fail, search_ok, setup_schema, title_hit as _row
-from hermes_cli.auth_xai import has_xai_credentials, resolve_xai_http_credentials
-from hermes_cli.version_info import hermes_user_agent
+from tools.xai_http import has_xai_credentials, hermes_xai_user_agent, resolve_xai_http_credentials
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +65,7 @@ class XAIWebSearchProvider(BaseWebSearchProvider):
 
     def search(self, query: str, limit: int = 5) -> dict[str, Any]:
         try:
-            from tools.context import is_interrupted
+            from tools.interrupt import is_interrupted
             if is_interrupted():
                 return _fail("Interrupted")
         except Exception:
@@ -126,7 +125,7 @@ class XAIWebSearchProvider(BaseWebSearchProvider):
         XAI_API_KEY creds can't be refreshed, so they skip the retry rather than burn quota.
         """
         import httpx
-        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": hermes_user_agent("Hermes-Agent")}
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json", "User-Agent": hermes_xai_user_agent()}
         def _refreshed_key() -> str:
             """New bearer after a 401, or "" when refresh fails / returns the same token (retry would be pointless)."""
             try:

@@ -81,9 +81,9 @@ def test_client_resolution_prefers_direct_then_pointer(home: Path, tmp_path: Pat
     target.touch()
     (home / "gateway.sock.path").write_text(str(target), encoding="utf-8")
     assert resolve_client_socket_path(home) == target
-    # A private direct file wins over the pointer.
+    # direct file wins over pointer
     direct = home / "gateway.sock"
-    direct.touch(mode=0o600)
+    direct.touch()
     assert resolve_client_socket_path(home) == direct
 
 

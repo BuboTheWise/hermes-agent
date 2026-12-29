@@ -9,7 +9,7 @@
         "type": "integer"
       },
       "urls": {
-        "description": "List of URLs to extract content from",
+        "description": "List of URLs to extract content from (max 5 URLs per call)",
         "items": {
           "type": "string"
         },

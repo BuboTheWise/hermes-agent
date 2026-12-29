@@ -101,8 +101,7 @@ describe('AppImage client wiring', () => {
     expect(client.setFeedURL).toHaveBeenCalledWith({
       provider: 'generic',
       url: `https://updates.example/releases/linux/${channel}/`,
-      channel,
-      useMultipleRangeRequest: false
+      channel
     })
     expect(client.channel).toBe(channel)
     expect(client.allowPrerelease).toBe(channel === 'canary')
@@ -114,8 +113,7 @@ describe('AppImage client wiring', () => {
     expect(client.setFeedURL).toHaveBeenCalledWith({
       provider: 'generic',
       url: 'http://127.0.0.1:8765/releases/linux/canary/',
-      channel: 'canary',
-      useMultipleRangeRequest: false
+      channel: 'canary'
     })
     expect(() => createAppImageStrategy(deps('http://updates.example'), IMAGE, 'arm64')).toThrow('HTTPS')
   })

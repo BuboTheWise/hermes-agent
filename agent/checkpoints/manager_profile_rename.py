@@ -17,7 +17,8 @@ from agent.checkpoints import manager as cm
 from agent.checkpoints import maintenance
 from hermes_platform.resolver.git import resolve_usable_git
 
-logger = logging.getLogger(__name__)
+# Pinned name: these lines stay under `hermes logs --component tools`.
+logger = logging.getLogger("tools.checkpoint_manager_profile_rename")
 
 
 def _rebase_ledger_paths(ledger: dict, old_workdir: Path, new_workdir: Path) -> dict:

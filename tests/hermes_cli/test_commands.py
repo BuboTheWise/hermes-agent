@@ -23,15 +23,6 @@ def _completions(completer: SlashCommandCompleter, text: str):
 
 class TestCommandRegistry:
 
-    def test_gateway_only_exactly_when_the_cli_has_no_handler(self):
-        """``gateway_only`` hides a command from CLI /help and completion, so it must mean the CLI
-        cannot run it: /discard was flagged although the CLI has a working /discard <admission_id>."""
-        from cli import HermesCLI
-        wrong = [cmd.name for cmd in COMMAND_REGISTRY
-                 if cmd.gateway_only != (HermesCLI._slash_handler(cmd.name) is None)]
-        assert wrong == []
-        assert "/discard" in COMMANDS_BY_CATEGORY["Session"]
-
 
 
     def test_no_duplicate_canonical_names(self):
@@ -86,7 +77,7 @@ class TestCommandRegistry:
 
 class TestResolveCommandAliases:
     """One-letter aliases resolve to their command, never a longer canonical
-    (exact lookup treats the alias as a full name — /s is not a /status prefix)."""
+    (exact lookup treats the alias as a full name — /s is not a /sessions prefix)."""
 
     def test_q_resolves_to_queue(self):
         cmd = resolve_command("q")
@@ -97,8 +88,8 @@ class TestResolveCommandAliases:
         assert cmd is not None and cmd.name == "steer"
 
     def test_exact_names_still_win_over_the_alias(self):
-        cmd = resolve_command("status")
-        assert cmd is not None and cmd.name == "status"
+        cmd = resolve_command("sessions")
+        assert cmd is not None and cmd.name == "sessions"
         cmd = resolve_command("steer")
         assert cmd is not None and cmd.name == "steer"
 

@@ -124,11 +124,11 @@ describe('a slash command typed while the reply is paused for its continuation',
 
   it('still runs a command that produces no prompt at once', async () => {
     markReplyPaused(STORED)
-    const slash = renderSlash({ output: 'Hermes Agent v0.0.0-test' })
+    const slash = renderSlash({ output: 'tools: 12 enabled' })
 
-    await slash.type('/version')
+    await slash.type('/tools')
 
-    expect(slash.output().some(text => text.includes('Hermes Agent v0.0.0-test'))).toBe(true)
+    expect(slash.output().some(text => text.includes('tools: 12 enabled'))).toBe(true)
     expect(slash.submitPromptText).not.toHaveBeenCalled()
     expect(queued()).toEqual([])
   })

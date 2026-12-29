@@ -70,7 +70,7 @@ def _probe_gateway_health() -> tuple[bool, dict | None]:
 # gateway published (``shared_ingress.bind_listener``). Display-only, not a bind source.
 _PORT_BINDING_PLATFORM_PORTS: dict[str, tuple[str, int]] = {
     "webhook": ("port", 8644), "api_server": ("port", 8642), "msgraph_webhook": ("port", 8646),
-    "bluebubbles": ("webhook_port", 8645),
+    "feishu": ("webhook_port", 8765), "bluebubbles": ("webhook_port", 8645),
     "sms": ("webhook_port", 8080), "whatsapp_cloud": ("webhook_port", 8090), "line": ("port", 8646),
     "teams": ("port", 3978),
 }
@@ -94,20 +94,17 @@ def _published_listener_port(state: dict) -> Optional[int]:
 def _profile_platform_ports(profile_home: Path, runtime: Optional[dict]) -> dict[str, int]:
     """Best-effort ``platform -> host TCP port`` for one profile's live gateway.
 
-    A live adapter that stamped its real bind (``listener_base``, see ``shared_ingress.bind_listener``) reports
-    that port: it is the port actually open, and the only source for a plugin platform, read without loading
-    that profile's plugins; one that stamped None bound nothing and reports none. A record without the field
-    (an older gateway) takes ports from the profile's own config.yaml (``gateway.platforms`` then top-level
-    ``platforms`` — later wins, matching load_gateway_config precedence), falling back to the adapter default.
-    Env-var overrides (e.g. WEBHOOK_PORT in that profile's .env) are not resolved on that path.
+    Ports come from the profile's own config.yaml (``gateway.platforms`` then top-level
+    ``platforms`` — later wins, matching load_gateway_config precedence), falling back to the
+    adapter default. Env-var overrides (e.g. WEBHOOK_PORT in that profile's .env) are not resolved.
+    A ``listener_base`` the gateway published after a real bind wins: it is the port actually open,
+    and it is the only source for a plugin platform, read without loading that profile's plugins.
     """
     platforms = (runtime or {}).get("platforms") or {}
     live = {name: state for name, state in platforms.items()
             if isinstance(state, dict) and state.get("state") not in _PLATFORM_DEAD_STATES}
     published = {name: port for name, state in live.items() if (port := _published_listener_port(state))}
-    # A stamped None is "bound nothing"; only an older record without the field falls back to config.
-    active = [name for name, state in live.items()
-              if "listener_base" not in state and name in _PORT_BINDING_PLATFORM_PORTS]
+    active = [name for name in live if name in _PORT_BINDING_PLATFORM_PORTS and name not in published]
     if not active:
         return published
 
@@ -782,7 +779,7 @@ def _split_text_for_speak_stream(text: str, cap: int) -> list:
     Deliberately NOT unified with gateway.platforms.helpers' split_text_fence_aware: this
     reflows whitespace (sentences re-joined with single spaces) and has no fence semantics.
     """
-    from speech.synthesis.streaming import SENTENCE_BOUNDARY_RE as _SENTENCE_BOUNDARY_RE
+    from tools.tts_streaming import SENTENCE_BOUNDARY_RE as _SENTENCE_BOUNDARY_RE
     cap = cap if cap and cap > 0 else 4000
     pieces, buf = [], ""
     for sentence in filter(str.strip, _SENTENCE_BOUNDARY_RE.split(text)):

@@ -18,8 +18,6 @@ import type { BusyInputMode, ComposerActions, ComposerRefs, ComposerState, Compo
 import { stagePastes } from './pasteStore.js'
 import { applyQueuePlan, planQueueSlash } from './queueSlash.js'
 import { findSlashCommand } from './slash/registry.js'
-import { $slashCatalog } from './slashCatalog.js'
-import { isRegistrySlashCommand } from './slashOffer.js'
 import { submitPrompt } from './submissionCore.js'
 import { captureDestination, isCurrentDestination, type SubmissionDestination } from './submissionDestination.js'
 import { turnController } from './turnController.js'
@@ -541,13 +539,8 @@ export function useSubmission(opts: UseSubmissionOptions) {
       if (composerState.completions.length) {
         const row = composerState.completions[composerState.compIdx]
 
-        // A command typed in full (Ink's own, or any registry name, messaging-only ones too) runs as
-        // typed: Enter must not swap it for the completer's top row (`/platform` -> `/platforms`).
-        const next = completionToApplyOnSubmit(
-          value,
-          row?.text,
-          composerState.compReplace,
-          name => Boolean(findSlashCommand(name)) || isRegistrySlashCommand(name, $slashCatalog.get())
+        const next = completionToApplyOnSubmit(value, row?.text, composerState.compReplace, name =>
+          Boolean(findSlashCommand(name))
         )
 
         if (next !== null) {

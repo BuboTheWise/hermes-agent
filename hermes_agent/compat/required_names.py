@@ -20,9 +20,7 @@ their canaries. Kinds:
 Comments: the releases that reach the name, and one caller. Plain literals, importable on Python 3.11.
 
 Two names are here for people, not releases: the documentation tells users to run ``python cli.py``
-and to drop a provider file into ``providers/``. Moved modules on the published plugin API
-(``hermes_cli/data/plugin_api.json``) are here for plugins, which import them on every release, also in a
-gateway that started before the update.
+and to drop a provider file into ``providers/``.
 
 ``REQUIRED_TEXT``: text a release searches for in the file at the old path. The shim carries it in a
 comment. The text is fixed by the releases that read it.
@@ -130,33 +128,10 @@ REQUIRED_NAMES: dict[str, str] = {
     "hermes_state_common": "module",  # v0.22.7..v0.23.1: the updater reads its text, see REQUIRED_TEXT
     "model_tools": "module",  # v0.22.7..v0.23.0: fresh-process import, hermes_cli/update_cmd_validation.py:10
     "run_agent": "module",  # v0.22.7..v0.23.0: fresh-process import, hermes_cli/update_cmd_validation.py:10
-    # A process that outlives the update runs its old per-turn browser cleanup, which imports these lazily.
-    "tools.browser_session": "module",  # v0.22.7..v0.23.5: tools/browser_session_lifecycle.py:27@v0.23.5
-    "tools.browser_session_cloud": "module",  # v0.22.7..v0.23.5: agent/chat_completion_helpers.py:2274@v0.23.5
-    "tools.browser_supervisor": "module",  # plugins: hermes_cli/data/plugin_api.json:94
-    "tools.browser_supervisor_capture": "module",  # plugins: hermes_cli/data/plugin_api.json:95
-    # A process that outlives the update and built no agent before it (an editor's idle ACP server)
-    # imports this lazily when it builds its next agent.
-    "tools.checkpoint_manager": "module",  # v0.21.6..v0.23.2: agent/agent_init.py:1090@v0.23.2
     "tools.env_passthrough": "module",  # v0.22.7..v0.23.0: tools/environments/local.py:322@v0.23.0
     "tools.environments": "module",  # v0.22.7..v0.23.0: tools/environments/local_pythonpath.py:24@v0.23.0
     "tools.environments.local": "module",  # v0.21.6..v0.23.0: hermes_cli/update_cmd_posix_pause.py:527@v0.23.0
-    # A TUI, CLI or ACP process that outlives the update and built no agent before it has these callers
-    # loaded: it imports the first when it builds a system prompt, the second when it compresses.
-    "tools.hosted_tool_policy": "module",  # v0.23.2..v0.23.5: agent/prompt_builder.py:887@v0.23.5
-    # A process that outlives the update and had no MCP server and no tool call before it (an editor's
-    # idle ACP server) imports these lazily on its next session and on its next tool call.
-    "tools.mcp_elicitation_form": "module",  # v0.23.2..v0.23.5: agent/tool_executor.py:761@v0.23.5
-    "tools.mcp_oauth": "module",  # v0.21.6..v0.23.5: hermes_cli/mcp_startup.py:201@v0.23.5
-    "tools.mcp_tool_discovery": "module",  # v0.21.6..v0.23.5: acp_adapter/server.py:477@v0.23.5
     "tools.plugin_guard": "module",  # v0.21.6..v0.23.1: hermes_cli/plugins_cmd.py:209@v0.23.1
-    "tools.thread_context": "module",  # v0.21.6..v0.23.5: agent/conversation_compression.py:1167@v0.23.5
-    # A process that outlives the update and read no file and ran no command before it has these callers
-    # loaded: its next read_file or terminal call imports the limits, its next file read the archive names.
-    "tools.tool_output_limits": "module",  # v0.21.6..v0.23.5: tools/file_operations.py:515@v0.23.5
-    "tools.tool_result_storage": "module",  # v0.21.6..v0.23.5: tools/file_tools.py:437@v0.23.5
-    "tools.tts_streaming": "module",  # v0.21.6..v0.23.5: tui_gateway/prompt_turn.py:747@v0.23.5
-    "tools.url_safety": "module",  # plugins: hermes_cli/data/plugin_api.json:170
     "toolsets": "module",  # v0.22.7..v0.23.0: fresh-process import, hermes_cli/update_cmd_validation.py:10
     "hermes_cli/_launchers.py": "by-path",  # v0.21.6..v0.23.0: scripts/install.ps1:1393
     "hermes_cli/_update_takeover.py": "by-path",  # v0.21.6..v0.23.0: hermes_cli/_old_updater.py:137@v0.23.0
@@ -187,6 +162,7 @@ REQUIRED_NAMES: dict[str, str] = {
     "plugins/platforms/mattermost/__init__.py": "exists",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
     "plugins/platforms/ntfy/__init__.py": "exists",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
     "plugins/platforms/photon/__init__.py": "exists",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
+    "plugins/platforms/qqbot/__init__.py": "exists",  # v0.22.3..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
     "plugins/platforms/raft/__init__.py": "exists",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
     "plugins/platforms/signal/__init__.py": "exists",  # v0.22.3..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
     "plugins/platforms/simplex/__init__.py": "exists",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:286@v0.23.1
@@ -209,6 +185,7 @@ REQUIRED_NAMES: dict[str, str] = {
     "plugins/platforms/mattermost/plugin.yaml": "copy",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
     "plugins/platforms/ntfy/plugin.yaml": "copy",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
     "plugins/platforms/photon/plugin.yaml": "copy",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
+    "plugins/platforms/qqbot/plugin.yaml": "copy",  # v0.22.3..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
     "plugins/platforms/raft/plugin.yaml": "copy",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
     "plugins/platforms/signal/plugin.yaml": "copy",  # v0.22.3..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
     "plugins/platforms/simplex/plugin.yaml": "copy",  # v0.21.6..rc.4-v0.23.2: gateway/config.py:287@v0.23.1
@@ -224,6 +201,7 @@ REQUIRED_NAMES: dict[str, str] = {
     "plugins/platforms/feishu/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1
     "plugins/platforms/matrix/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1
     "plugins/platforms/mattermost/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1
+    "plugins/platforms/qqbot/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1
     "plugins/platforms/signal/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1
     "plugins/platforms/slack/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1
     "plugins/platforms/sms/gateway_env.py": "by-path",  # v0.22.3..rc.4-v0.23.2: gateway/platform_env.py:198@v0.23.1

@@ -1,4 +1,4 @@
-"""Surface-agnostic core for the ``/billing upgrade`` TUI screen.
+"""Surface-agnostic core for the ``/subscription`` TUI screen.
 
 Companion to :mod:`agent.billing_view` — same fail-open philosophy (``logged_in=False``
 when not logged in / portal unreachable; never crash) and decimal money end-to-end.
@@ -13,12 +13,9 @@ import logging
 import os
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional
 
 from agent.billing_view import OrgRoleCapability, fetch_portal_state, format_money, parse_money, parse_org_fields
-
-if TYPE_CHECKING:
-    from hermes_cli.nous_billing import BillingLookupFailure
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +83,6 @@ class SubscriptionState(OrgRoleCapability):
     tiers: tuple[SubscriptionTier, ...] = ()  # selectable catalog (picker)
     portal_url: Optional[str] = None
     error: Optional[str] = None  # set when the fetch failed (vs cleanly not-logged-in)
-    failure: Optional[BillingLookupFailure] = None  # set on any failed fetch: credential refused vs outage
 
 
 # ── Payload parsing ──────────────────────────────────────────────────────────

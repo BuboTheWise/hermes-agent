@@ -7,7 +7,6 @@ import time
 from typing import Any, Dict, List, Optional
 
 from agent.redact import redact_sensitive_text
-from gateway.systemd_scope import _stop_systemd_unit
 
 logger = logging.getLogger("tools.process_registry")
 
@@ -88,7 +87,7 @@ class ProcessCheckpointMixin:
         were recovered as detached sessions."""
         from tools.process_registry import (
             ProcessSession, _CHECKPOINT_FIELDS, _checkpoint_path,
-            _CHECKPOINT_DEFAULTS, _WATCHER_ROUTE_KEYS,
+            _CHECKPOINT_DEFAULTS, _WATCHER_ROUTE_KEYS, _stop_systemd_unit,
         )
         from tools.process_registry_output_log import adoptable_log
 

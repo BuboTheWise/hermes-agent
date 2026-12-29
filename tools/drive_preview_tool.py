@@ -116,8 +116,7 @@ ACT_PREVIEW_SCHEMA = {
             },
             "allow_shortcut": {
                 "type": "boolean",
-                "description": "press: allow a printable key on body/html.",
-                "default": False,
+                "description": "press: allow a printable key on body/html. Off by default.",
             },
             "amount": {
                 "type": "integer",

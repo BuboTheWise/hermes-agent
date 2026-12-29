@@ -16,7 +16,7 @@ beforeEach(() => {
 })
 
 it.each([
-  ['/backup snapshot', 'backup'],
+  ['/snapshot', 'snapshot'],
   ['/plugins enable foo', 'plugins'],
   ['/pet toggle', 'pet']
 ])('%s refused by the shared gateway names the command', async (cmd, name) => {
@@ -44,7 +44,7 @@ it.each([
 })
 
 it.each([
-  ['/backup export', 'backup', 'Run `hermes profile export [name] -o <file>` in a terminal.'],
+  ['/export', 'export', 'Run `hermes profile export [name] -o <file>` in a terminal.'],
   ['/worktree new', 'worktree', 'Start in a fresh worktree with `hermes -w`, or use the classic CLI (`hermes --cli`).'],
   ['/palette', 'palette', 'Type / to search commands (the composer completes and filters them).']
 ])('%s names the refusal and what to use instead (T10)', async (cmd, name, hint) => {

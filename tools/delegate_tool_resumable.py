@@ -23,8 +23,6 @@ import time
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from utils.git import run_git
-
 logger = logging.getLogger("tools.delegate_tool")  # log-record parity with the origin module
 
 AUTO_AT, AUTO_ON_BOOT, ON_FIX = "AUTO_AT", "AUTO_ON_BOOT", "ON_FIX"
@@ -166,7 +164,8 @@ def _git_lines(args: list[str], cwd: str) -> list[str]:
     if env is None:
         return []
     try:
-        res = run_git(args, cwd=cwd, env=env, timeout=10)
+        res = subprocess.run(["git", *args], cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8",
+                             errors="replace", timeout=10, stdin=subprocess.DEVNULL, check=False)
     except (OSError, subprocess.SubprocessError):
         return []
     return res.stdout.splitlines() if res.returncode == 0 else []

@@ -14,8 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from speech.synthesis import openai_compatible as tts_tool_openai
-from tools import tts_tool
+from tools import tts_tool, tts_tool_openai
 
 
 class _RejectResponseFormat(Exception):

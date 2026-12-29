@@ -112,8 +112,7 @@ TOUR_SCHEMA = {
             "surface": {
                 "type": "string",
                 "enum": list(SURFACES),
-                "description": "'app' or 'preview'.",
-                "default": "app",
+                "description": "'app' (default) or 'preview'.",
             },
             "selector": {
                 "type": "string",

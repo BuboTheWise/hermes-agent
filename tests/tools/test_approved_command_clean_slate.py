@@ -24,7 +24,7 @@ import time
 import pytest
 
 from tools import terminal_tool as tt
-from tools.context import (
+from tools.interrupt import (
     set_interrupt,
     is_interrupted,
     _interrupted_threads,

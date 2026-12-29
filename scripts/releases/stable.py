@@ -466,9 +466,10 @@ def _receipt_manifest(root: Path, receipt: str, tag: str, commit: str, archive: 
             for file in sorted(root.glob("metadata-*.json"))]
     universal = None
     if receipt == "win32-bundle":
-        from scripts.bundles.release_artifacts import select_windows_bundles
-
-        universal, _ = select_windows_bundles(digests)
+        bundles = [name for name in digests if name.endswith(".msixbundle") and not name.startswith("Store-")]
+        if len(bundles) != 1:
+            raise ValueError(f"Expected one universal bundle, found {len(bundles)}")
+        universal = bundles[0]
     packages = []
     for row in rows:
         filename = universal if row["platform"] == "windows" else row.get("filename")

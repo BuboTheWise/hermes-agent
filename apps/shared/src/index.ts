@@ -149,14 +149,11 @@ export {
   type AliasCommandDispatchResponse,
   type CommandDispatchResponse,
   type ExecCommandDispatchResponse,
-  hyphenatedSlashName,
   looksLikeSlashCommand,
-  lookupSlashName,
   parseCommandDispatch,
   type ParsedSlashCommand,
   parseSlashCommand,
   type PrefillCommandDispatchResponse,
-  registeredSlashKey,
   type SendCommandDispatchResponse,
   type SkillCommandDispatchResponse,
   SLASH_COMMAND_RE
@@ -202,14 +199,7 @@ export {
 } from './translucency'
 
 export { type UpdateDebt, updateDebt, type UpdateDebtReceipt, type UpdateDebtStep } from './update-debt'
-export {
-  mergeUsage,
-  promptCacheLive,
-  promptCacheNextChangeMs,
-  promptCacheTimeLeft,
-  usageFromTick,
-  type UsageTickPayload
-} from './usage-tick'
+export { mergeUsage, promptCacheLive, usageFromTick, type UsageTickPayload } from './usage-tick'
 export {
   BROWSER_NATIVE_DIAL,
   buildHermesWebSocketUrl,

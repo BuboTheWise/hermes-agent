@@ -340,12 +340,10 @@ class MattermostAdapter(BasePlatformAdapter):
         """Download a URL and upload it as a file attachment (text fallback with the URL on failure)."""
         from gateway.platforms.base import read_httpx_body_with_limit
         from gateway.platforms.helpers import ssrf_checked_aiohttp_get
-        from utils.url_safety import is_safe_url
+        from tools.url_safety import is_safe_url
 
-        async def fallback() -> SendResult:  # the URL as text is not the media (#160210)
-            sent = await self.send(chat_id, f"{caption or ''}\n{url}".strip(), reply_to, metadata=metadata)
-            sent.link_fallback = True
-            return sent
+        async def fallback() -> SendResult:
+            return await self.send(chat_id, f"{caption or ''}\n{url}".strip(), reply_to, metadata=metadata)
 
         if not is_safe_url(url):
             logger.warning("Mattermost: blocked unsafe URL (SSRF protection)")
@@ -405,7 +403,7 @@ class MattermostAdapter(BasePlatformAdapter):
             return p.read_bytes(), p.name, mimetypes.guess_type(p.name)[0] or "image/png"
         from gateway.platforms.base import read_httpx_body_with_limit
         from gateway.platforms.helpers import ssrf_checked_aiohttp_get
-        from utils.url_safety import is_safe_url
+        from tools.url_safety import is_safe_url
         if not is_safe_url(image_url):
             logger.warning("Mattermost: blocked unsafe image URL in batch")
             return None
@@ -439,8 +437,9 @@ class MattermostAdapter(BasePlatformAdapter):
                     loaded = await self._load_batch_image(image_url, len(file_ids))
                     if loaded is None and not image_url.startswith("file://"):
                         # Refused/failed remote image already left the reply text: keep the link.
-                        await self.send(chat_id, f"{alt_text}\n{image_url}" if alt_text else image_url,
-                                        metadata=metadata)
+                        sent = await self.send(chat_id, f"{alt_text}\n{image_url}" if alt_text else image_url,
+                                               metadata=metadata)
+                        delivered = delivered or sent.success
                         retry.remove((image_url, alt_text))
                         continue
                     if alt_text:
@@ -737,8 +736,8 @@ def interactive_setup() -> None:
     print()
     info("📬 Home Channel: where Hermes delivers cron job results and notifications.",
          "   To get a channel ID: click channel name → View Info → copy the ID",
-         "   You can also set this later by typing /sethome in a Mattermost channel.")
-    home_channel = prompt("Home channel ID (leave empty to set later with /sethome)").strip()
+         "   You can also set this later by typing /set-home in a Mattermost channel.")
+    home_channel = prompt("Home channel ID (leave empty to set later with /set-home)").strip()
     if home_channel:
         save_env_value("MATTERMOST_HOME_CHANNEL", home_channel)
     elif remove_env_value("MATTERMOST_HOME_CHANNEL"):

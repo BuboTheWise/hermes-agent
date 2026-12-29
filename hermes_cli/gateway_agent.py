@@ -18,9 +18,8 @@ import time
 import uuid
 from contextlib import suppress
 
-from agent.notice_clear import deliver_notice_clear
 from hermes_cli.gateway_client import GatewayClientError, GatewayRPCError
-from hermes_cli.gateway_connection import DISCONNECTED, NOT_SENT, CallStopped, lost_before, usage_warm_until
+from hermes_cli.gateway_connection import DISCONNECTED, NOT_SENT, CallStopped, lost_before
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +37,8 @@ _RESULT_DEFAULTS = {
     "response_transformed": False, "pre_transform_response": None, "billing_block": None,
     "auxiliary_usage": {},
 }
+# Keys that make a usage dict speak for the prompt cache's end: a complete dict's counters, or the end itself.
+_WARM_UNTIL_SOURCES = frozenset({"api_calls", "calls", "prompt_cache_warm_until", "cache_warm_until"})
 # ``session.usage`` / ``session.stats`` (wave_a2 contract, session-cumulative) → the agent attributes
 # main's status bar, spinner (``↓ N tok``) and /usage read off ``AIAgent``.
 _COUNTER_FROM_USAGE = {
@@ -138,7 +139,7 @@ class GatewayAgent:
         # Closes the CLI's open modal for one server-request method when the gateway withdraws it
         # (``request.cancel``: another viewer answered, the turn ended); called off the agent thread.
         self.modal_withdraw_callback = modal_withdraw_callback
-        self._open_request = None  # (request id, method, asking thread) of the server request a modal is answering
+        self._open_request = None  # (request id, method) of the server request a modal is answering
         # Set by the CLI after construction: a ``session.control.update`` mid-turn (a tool moved the goal
         # or loop) marks its mirrored managers stale; the dock re-reads them off this thread.
         self.control_update_callback = None
@@ -214,8 +215,6 @@ class GatewayAgent:
         self.reasoning_callback = reasoning_callback
         self.service_tier = service_tier
         state = self._state()
-        # Before its first usage frame, the end this viewer already heard (a resume's saved clock).
-        self.prompt_cache_warm_until = state.cache_warm_until
         state.usage_listeners.append(self.apply_session_usage)
         state.request_listeners.append(self._on_request_withdrawn)
         if state.usage:
@@ -228,7 +227,7 @@ class GatewayAgent:
 
     @tool_progress_mode.setter
     def tool_progress_mode(self, mode):
-        """``/verbose`` / ``/verbose focus``: ``config.set verbose`` with the explicit mode (never ``cycle``, which
+        """``/verbose`` / ``/focus``: ``config.set verbose`` with the explicit mode (never ``cycle``, which
         could drift from the CLI's own cycle)."""
         if mode == self._tool_progress_mode or mode not in {"off", "new", "all", "verbose"}:
             self._tool_progress_mode = mode
@@ -531,9 +530,9 @@ class GatewayAgent:
             self._api_output_history = [float(tps) * float(latency)]
         if "rate_limit" in usage:
             self._rate_limit_state = _rate_limit_state(usage.get("rate_limit"))
-        speaks, warm_until = usage_warm_until(usage)
-        if speaks:  # a complete dict or the cold frame: an absent end = unknown now
-            self.prompt_cache_warm_until = warm_until
+        if usage.keys() & _WARM_UNTIL_SOURCES:  # a complete dict or the cold frame: an absent end = unknown now
+            warm_until = usage.get("prompt_cache_warm_until", usage.get("cache_warm_until"))
+            self.prompt_cache_warm_until = float(warm_until) if isinstance(warm_until, (int, float)) else None
         if usage.get("model"):
             self.model = usage["model"]
         if usage.get("provider"):
@@ -1095,7 +1094,7 @@ class GatewayAgent:
 
     def _on_notice_clear(self, payload, stream_callback, starts):
         if self.notice_clear_callback is not None:
-            deliver_notice_clear(self.notice_clear_callback, payload.get("key"), payload.get("scope"))
+            self.notice_clear_callback(payload.get("key"))
 
     def _on_reaction(self, payload, stream_callback, starts):
         if self.reaction_callback is not None:
@@ -1180,7 +1179,7 @@ class GatewayAgent:
         answers it on this (agent) thread, through the callback HermesCLI registered for the turn; the
         answer travels only in the JSON-RPC response frame."""
         method = frame["method"]
-        self._open_request = (frame["id"], method, threading.get_ident())
+        self._open_request = (frame["id"], method)
         try:
             answer = _SERVER_REQUESTS[method](self, frame.get("params") or {})
         except Exception:  # health: allow BLE001 -- a broken modal is a skip, never a hung tool
@@ -1202,7 +1201,7 @@ class GatewayAgent:
         if current is None or payload.get("id") != current[0] or self.modal_withdraw_callback is None:
             return
         try:
-            self.modal_withdraw_callback(current[1], owner=current[2])
+            self.modal_withdraw_callback(current[1])
         except Exception:  # health: allow BLE001 -- a broken teardown must not stop the connection pump
             logger.debug("modal withdraw for %s failed", current[1], exc_info=True)
 

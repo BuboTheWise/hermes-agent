@@ -63,7 +63,6 @@ class TestWindowsSpawnParity:
         """Even with full (faked) gateway identity, the Windows spawn takes
         the legacy path: no scope argv is built, no probe runs, and the job
         behaves exactly as without the identity."""
-        from gateway import systemd_scope
         import tools.process_registry as pr
 
         monkeypatch.setenv("_HERMES_GATEWAY", "1")
@@ -74,7 +73,7 @@ class TestWindowsSpawnParity:
         monkeypatch.setattr(
             "gateway.restart.is_gateway_supervisor_process", lambda: True
         )
-        monkeypatch.setattr(systemd_scope, "_SYSTEMD_SCOPE_AVAILABLE", None)
+        monkeypatch.setattr(pr, "_SYSTEMD_SCOPE_AVAILABLE", None)
 
         scope_builds = []
         monkeypatch.setattr(
@@ -91,7 +90,7 @@ class TestWindowsSpawnParity:
         assert done.systemd_unit == ""
         assert scope_builds == [], "Windows must never build a systemd scope argv"
         # The availability probe must not have flipped to True on Windows.
-        assert systemd_scope._SYSTEMD_SCOPE_AVAILABLE is not True
+        assert pr._SYSTEMD_SCOPE_AVAILABLE is not True
 
     def test_kill_process_windows_plain_path(self, registry):
         """kill_process on Windows works without any systemd unit cleanup."""
