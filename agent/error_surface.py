@@ -19,6 +19,9 @@ from typing import Any, Optional
 
 logger = logging.getLogger(__name__)
 
+# Import persistence error types for classification
+from persistence.sqlite._state.errors import CompressionSessionBusyError, SessionCompressionInProgressError as _SessionCompressionInProgressError
+
 LAYER_PROVIDER = "provider"
 LAYER_ENDPOINT = "endpoint"
 LAYER_STREAMING = "streaming"
@@ -26,6 +29,7 @@ LAYER_AUTH = "auth"
 LAYER_BILLING = "billing"
 LAYER_GATEWAY = "gateway"
 LAYER_DISK = "disk"
+LAYER_STORAGE = "storage"  # persistence layer errors like compression_busy
 
 # failure_reason → UI layer. Unlisted reasons fall back to LAYER_PROVIDER:
 # every FailoverReason comes from classifying a provider call. Loop-site codes
@@ -232,6 +236,10 @@ def build_error_surface_from_exception(
         message = str(exc) or type(exc).__name__
         if _disk_full(exc):
             return _surface(LAYER_DISK, "disk_full", False, provider, model)
+        # A compression-busy defer is its own retryable class, not gateway stream-drop.
+        # Catch CompressionSessionBusyError and SessionCompressionInProgressError before they hit generic handlers.
+        if isinstance(exc, (CompressionSessionBusyError, _SessionCompressionInProgressError)):
+            return _surface(LAYER_STORAGE, "compression_busy", True, provider, model)
         api_like = (type(exc).__module__ or "").split(".")[0] in _API_EXC_MODULE_PREFIXES or hasattr(exc, "status_code")
         if not api_like or not isinstance(exc, Exception):
             return _surface(LAYER_GATEWAY, type(exc).__name__, True, provider, model)
