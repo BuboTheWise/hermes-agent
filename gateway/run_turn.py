@@ -100,6 +100,10 @@ def is_context_overflow_failure_result(agent_result: dict, history_len: int) -> 
     "invalid authentication token"; a bare 400 only counts on a long session."""
     if not agent_result.get("failed"):
         return False
+    # compression_deferred is a transient admission outcome (compression lock held by another process);
+    # treat it as TRANSIENT to allow re-admission instead of blocking/exit-1 (#F1).
+    if agent_result.get("compression_deferred"):
+        return False  # transient, not overflow
     if agent_result.get("compression_exhausted"):
         return True
     err = str(agent_result.get("error") or "").lower()
